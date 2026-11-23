@@ -1,0 +1,634 @@
+"""BetaFPV Air75 II case - copy of the moulded-look FPV whoop case.
+
+Reproduces the referenced case: rounded blue shell with a drafted base, full
+piano hinge, orange pivoting front latch, fold-down grab handle, an orange
+"Parts / Tools" cover over a lid compartment, two orange tool clip rails and a
+dark socket tray in the right-hand bay.  Sized around the Air75 II.
+
+Drone specs (fpvua.com product page):
+    frame footprint 100 x 100 mm, 75 mm motor-to-motor diagonal,
+    1.6" Gemfan 1614 props, Air II canopy, 1S BT2.0 LAVA II packs, ~21 g.
+Overall drone height is not published; drone_h below is the one number to
+re-measure and retype.
+
+Printed parts: Base, Lid, Handle, Latch, PartsCover, ToolRail (x2),
+SocketTray, Badge.  Hardware: 3 mm rod for the hinge and the latch pivot.
+
+Run inside FreeCAD (Macro, or exec from the Python console) to rebuild.
+"""
+
+import os
+
+import FreeCAD as App
+import Part
+from FreeCAD import Vector
+
+DOC_NAME = "BetaFPV_Air75_Case"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+# FreeCAD may run sandboxed (flatpak), where the host font paths are invisible;
+# the first readable candidate wins.
+FONTS = (
+    "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/liberation-fonts/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+)
+
+P = dict(
+    # --- drone envelope -------------------------------------------------
+    drone_x=100.0,
+    drone_y=100.0,
+    drone_h=40.0,             # frame + Air II canopy; antenna lies flat
+    drone_clr=5.0,
+    plinth=4.0,               # lifts the drone so fingers reach under the ducts
+
+    # --- shell ------------------------------------------------------------
+    wall=3.0,
+    floor=3.0,
+    corner_r=16.0,            # outer vertical corner radius
+    base_d=46.0,              # interior depth of the base
+    lid_d=28.0,
+    bottom_cham=5.0,          # draft under the base
+    top_fil=4.0,              # roll-over on the lid top
+    div=3.0,
+
+    # --- bays ---------------------------------------------------------------
+    col_x=66.0,               # right-hand bay width
+    ledge=3.0,                # shelf the socket tray drops onto
+    ledge_z=26.0,             # above the base floor
+
+    # --- piano hinge ----------------------------------------------------------
+    hinge_r=5.0,
+    hinge_span=150.0,
+    hinge_n=7,
+    hinge_gap=0.35,
+    hinge_clr=0.45,
+    pin_d=3.2,
+    web=9.0,
+
+    # --- front latch -----------------------------------------------------------
+    latch_w=22.0,
+    latch_t=3.5,
+    latch_proj=3.0,           # lug projection off the base front face
+    ear_t=4.0,
+    ear_proj=10.0,
+
+    # --- fold-down handle --------------------------------------------------------
+    br_span=104.0,            # bracket centre-to-centre
+    br_cx=72.0,               # handle centred here, left of the badge
+    br_t=7.0,
+    br_proj=18.0,
+    arm_len=16.0,
+    arm_t=4.0,
+    grip_d=14.0,
+    pivot_y=-11.0,
+    pivot_z=24.0,
+    hpin_d=4.0,
+
+    # --- lid: parts compartment ------------------------------------------------
+    pc_x=66.0,
+    pc_y=102.0,
+    pc_inset=4.0,
+    cover_t=3.0,
+    cover_clr=0.3,
+    engrave="Parts / Tools",
+    engrave_h=9.0,
+    engrave_z=0.6,
+
+    # --- lid: tool clip rails -------------------------------------------------
+    rail_h=18.0,
+    rail_y=16.0,
+    rail_bore=12.0,
+    rail_mouth=8.0,
+    rail_n=6,
+    rail_at=(30.0, 78.0),     # y centres
+    peg_d=4.0,
+
+    # --- socket tray ------------------------------------------------------------
+    tray_h=16.0,
+    tray_clr=0.5,
+    sock_d=11.0,
+    sock_rows=2,
+    sock_cols=3,
+
+    # --- badge ---------------------------------------------------------------
+    badge_w=38.0,
+    badge_h=30.0,
+    badge_t=1.5,
+    badge_x=130.0,
+    badge_z=10.0,
+
+    # --- base/lid register lip ---------------------------------------------------
+    lip_h=2.5,
+    lip_t=1.6,
+    lip_clr=0.35,
+    lip_run=70.0,
+
+    export_stl=True,
+    export_step=True,
+)
+
+
+# ----------------------------------------------------------------- helpers --
+
+def _edges_in_plane(shape, axis, value, tol=1e-6):
+    idx = {"x": 0, "y": 1, "z": 2}[axis]
+    out = []
+    for e in shape.Edges:
+        lo = (e.BoundBox.XMin, e.BoundBox.YMin, e.BoundBox.ZMin)[idx]
+        hi = (e.BoundBox.XMax, e.BoundBox.YMax, e.BoundBox.ZMax)[idx]
+        if abs(lo - value) < tol and abs(hi - value) < tol:
+            out.append(e)
+    return out
+
+
+def _vertical_edges(shape):
+    out = []
+    for e in shape.Edges:
+        if len(e.Vertexes) != 2:
+            continue
+        a, b = e.Vertexes[0].Point, e.Vertexes[1].Point
+        if abs(a.x - b.x) < 1e-7 and abs(a.y - b.y) < 1e-7:
+            out.append(e)
+    return out
+
+
+def box(sx, sy, sz, px=0.0, py=0.0, pz=0.0):
+    s = Part.makeBox(sx, sy, sz)
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def rbox(sx, sy, sz, r, px=0.0, py=0.0, pz=0.0):
+    s = Part.makeBox(sx, sy, sz)
+    if r > 1e-6:
+        s = s.makeFillet(r, _vertical_edges(s))
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def prism_yz(pts, x0, dx):
+    vs = [Vector(x0, y, z) for (y, z) in pts]
+    vs.append(vs[0])
+    return Part.Face(Part.Wire(Part.makePolygon(vs))).extrude(Vector(dx, 0, 0))
+
+
+def edge_blend(shape, z, size, fillet=False):
+    edges = _edges_in_plane(shape, "z", z)
+    if not edges:
+        return shape
+    try:
+        return shape.makeFillet(size, edges) if fillet else shape.makeChamfer(size, edges)
+    except Exception:
+        return shape
+
+
+def fuse_all(shapes):
+    out = shapes[0]
+    for s in shapes[1:]:
+        out = out.fuse(s)
+    return out
+
+
+def _faces_from_wires(wires):
+    """Group a glyph's contours into outer/holes - makeWireString does not
+    guarantee outer-first ordering, and some glyphs have two outer contours."""
+    wires = sorted(wires, key=lambda w: w.BoundBox.XLength * w.BoundBox.YLength,
+                   reverse=True)
+    groups = []
+    for w in wires:
+        wb = w.BoundBox
+        for grp in groups:
+            ob = grp[0].BoundBox
+            if (ob.XMin <= wb.XMin and ob.XMax >= wb.XMax
+                    and ob.YMin <= wb.YMin and ob.YMax >= wb.YMax):
+                grp.append(w)
+                break
+        else:
+            groups.append([w])
+    faces = []
+    for grp in groups:
+        try:
+            faces.append(Part.Face(grp))
+        except Exception:
+            pass
+    return faces
+
+
+def text_solid(txt, size, depth):
+    """Extruded outline of txt as a compound; None if no font is readable."""
+    chars = None
+    for font in FONTS:   # makeWireString(text, fontdir, fontfile, height, track)
+        try:
+            chars = Part.makeWireString(txt, os.path.dirname(font) + os.sep,
+                                        os.path.basename(font), size, 0)
+            break
+        except Exception:
+            continue
+    if chars is None:
+        return None
+    solids = []
+    for ch in chars:
+        for face in _faces_from_wires([w for w in ch if w.isClosed()]):
+            solids.append(face.extrude(Vector(0, 0, depth)))
+    return Part.makeCompound(solids) if solids else None
+
+
+def derive(p):
+    d = dict(p)
+    d["bay_x"] = p["drone_x"] + 2 * p["drone_clr"]
+    d["bay_y"] = p["drone_y"] + 2 * p["drone_clr"]
+    d["in_x"] = d["bay_x"] + p["div"] + p["col_x"]
+    d["in_y"] = d["bay_y"]
+    d["ex_x"] = d["in_x"] + 2 * p["wall"]
+    d["ex_y"] = d["in_y"] + 2 * p["wall"]
+    d["base_h"] = p["floor"] + p["base_d"]
+    d["lid_h"] = p["floor"] + p["lid_d"]
+    d["seam"] = d["base_h"]
+    d["cx"] = d["ex_x"] / 2.0
+    d["hub_y"] = d["ex_y"] + p["hinge_r"]
+    d["knuckle"] = p["hinge_span"] / p["hinge_n"]
+    d["hinge_x0"] = d["cx"] - p["hinge_span"] / 2.0
+    d["col_x0"] = p["wall"] + d["bay_x"] + p["div"]
+    d["pc_x0"] = p["wall"] + p["pc_inset"]
+    d["pc_y0"] = p["wall"] + (d["in_y"] - p["pc_y"]) / 2.0
+    d["rail_x0"] = d["pc_x0"] + p["pc_x"] + 1.0
+    d["rail_len"] = p["wall"] + d["in_x"] - d["rail_x0"] - 1.0
+    d["ceil"] = d["seam"] + p["lid_d"]
+    return d
+
+
+# ------------------------------------------------------------------- hinge --
+
+def knuckle_spans(d, parity):
+    out = []
+    for i in range(d["hinge_n"]):
+        if i % 2 != parity:
+            continue
+        x0 = d["hinge_x0"] + i * d["knuckle"] + d["hinge_gap"]
+        out.append((x0, d["knuckle"] - 2 * d["hinge_gap"]))
+    return out
+
+
+def hinge_relief(d):
+    return Part.makeCylinder(d["hinge_r"] + d["hinge_clr"], d["ex_x"] + 2.0,
+                             Vector(-1.0, d["hub_y"], d["seam"]), Vector(1, 0, 0))
+
+
+def hinge_side(d, parity, above):
+    z0 = d["seam"] if above else d["seam"] - d["web"]
+    y0 = d["ex_y"] - d["wall"]
+    solids = []
+    for x0, ln in knuckle_spans(d, parity):
+        solids.append(Part.makeCylinder(d["hinge_r"], ln,
+                                        Vector(x0, d["hub_y"], d["seam"]), Vector(1, 0, 0)))
+        solids.append(box(ln, d["hub_y"] + d["hinge_r"] - y0, d["web"], x0, y0, z0))
+    return fuse_all(solids)
+
+
+def pin_hole(d):
+    return Part.makeCylinder(d["pin_d"] / 2.0, d["hinge_span"] + 1.0,
+                             Vector(d["hinge_x0"] + 3.0, d["hub_y"], d["seam"]),
+                             Vector(1, 0, 0))
+
+
+# ------------------------------------------------------------------- latch --
+
+def latch_lug(d):
+    s, t, w = d["seam"], d["latch_proj"], d["latch_w"]
+    pts = [(0.0, s - 10.0), (-t, s - 16.0), (-t, s - 20.0), (0.0, s - 20.0)]
+    return prism_yz(pts, d["cx"] - w / 2.0, w)
+
+
+def latch_ears(d):
+    s, w, t, pr = d["seam"], d["latch_w"], d["ear_t"], d["ear_proj"]
+    out = []
+    for sign in (-1, 1):
+        x0 = d["cx"] + w / 2.0 + 0.3 if sign > 0 else d["cx"] - w / 2.0 - 0.3 - t
+        out.append(rbox(t, pr, 14.0, 0.0, x0, -pr, s))
+    return out
+
+
+def ear_holes(d):
+    s, w, t = d["seam"], d["latch_w"], d["ear_t"]
+    return Part.makeCylinder(d["pin_d"] / 2.0, w + 2 * t + 4.0,
+                             Vector(d["cx"] - w / 2.0 - t - 2.0, -5.0, s + 7.0),
+                             Vector(1, 0, 0))
+
+
+def build_latch(d):
+    """Pivoting hook paddle, modelled closed."""
+    s, w, t = d["seam"], d["latch_w"] - 0.6, d["latch_t"]
+    x0 = d["cx"] - w / 2.0
+    y_in = -d["latch_proj"]
+    body = rbox(w, t, 34.0, 1.2, x0, y_in - t, s - 22.0)
+    body = body.fuse(Part.makeCylinder(4.8, w, Vector(x0, -5.0, s + 7.0), Vector(1, 0, 0)))
+    body = body.fuse(prism_yz([(y_in, s - 20.0), (-0.2, s - 20.0), (y_in, s - 25.0)], x0, w))
+    body = body.fuse(rbox(w, 2.5, 8.0, 1.0, x0, y_in - t - 2.5, s - 22.0))
+    body = body.cut(Part.makeCylinder(d["pin_d"] / 2.0, w + 2.0,
+                                      Vector(x0 - 1.0, -5.0, s + 7.0), Vector(1, 0, 0)))
+    return body.removeSplitter()
+
+
+# ------------------------------------------------------------------ handle --
+
+def brackets(d):
+    out = []
+    for sign in (-1, 1):
+        x0 = d["br_cx"] + sign * d["br_span"] / 2.0 - d["br_t"] / 2.0
+        out.append(rbox(d["br_t"], d["br_proj"], 26.0, 3.0, x0, -d["br_proj"], 8.0))
+    return out
+
+
+def bracket_holes(d):
+    return Part.makeCylinder(d["hpin_d"] / 2.0 + 0.2,
+                             d["br_span"] + 2 * d["br_t"] + 8.0,
+                             Vector(d["br_cx"] - d["br_span"] / 2.0 - d["br_t"] - 4.0,
+                                    d["pivot_y"], d["pivot_z"]), Vector(1, 0, 0))
+
+
+def build_handle(d):
+    """Staple handle, modelled swung forward."""
+    gy = d["pivot_y"] - d["arm_len"]
+    half = d["br_span"] / 2.0 + d["br_t"] / 2.0 + 0.5
+    solids = []
+    for sign in (-1, 1):
+        x0 = d["br_cx"] - half - d["arm_t"] if sign < 0 else d["br_cx"] + half
+        arm = rbox(d["arm_t"], d["arm_len"] + 7.0, 12.0, 0.0,
+                   x0, gy - 7.0, d["pivot_z"] - 6.0)
+        arm = arm.fuse(Part.makeCylinder(6.0, d["arm_t"],
+                                         Vector(x0, d["pivot_y"], d["pivot_z"]),
+                                         Vector(1, 0, 0)))
+        pin_x = x0 + d["arm_t"] if sign < 0 else x0 - 5.0
+        arm = arm.fuse(Part.makeCylinder(d["hpin_d"] / 2.0, 5.0,
+                                         Vector(pin_x, d["pivot_y"], d["pivot_z"]),
+                                         Vector(1, 0, 0)))
+        solids.append(arm)
+    solids.append(Part.makeCylinder(d["grip_d"] / 2.0, 2 * (half + d["arm_t"]),
+                                    Vector(d["br_cx"] - half - d["arm_t"], gy,
+                                           d["pivot_z"]), Vector(1, 0, 0)))
+    return fuse_all(solids).removeSplitter()
+
+
+# --------------------------------------------------------------- lid insert --
+
+def parts_box(d):
+    """Walled compartment in the lid plus the shelf the cover rests on."""
+    s, t = d["seam"], d["cover_t"]
+    outer = rbox(d["pc_x"], d["pc_y"], d["lid_d"], 6.0, d["pc_x0"], d["pc_y0"], s)
+    inner = rbox(d["pc_x"] - 6.0, d["pc_y"] - 6.0, d["lid_d"] + 2.0, 3.0,
+                 d["pc_x0"] + 3.0, d["pc_y0"] + 3.0, s - 1.0)
+    walls = outer.cut(inner)
+    shelf = rbox(d["pc_x"] - 6.0, d["pc_y"] - 6.0, 2.0, 3.0,
+                 d["pc_x0"] + 3.0, d["pc_y0"] + 3.0, s + t)
+    shelf = shelf.cut(rbox(d["pc_x"] - 12.0, d["pc_y"] - 12.0, 4.0, 0.0,
+                           d["pc_x0"] + 6.0, d["pc_y0"] + 6.0, s + t - 1.0))
+    return walls.fuse(shelf)
+
+
+def build_cover(d):
+    s, c, t = d["seam"], d["cover_clr"], d["cover_t"]
+    w = d["pc_x"] - 6.0 - 2 * c
+    h = d["pc_y"] - 6.0 - 2 * c
+    px, py = d["pc_x0"] + 3.0 + c, d["pc_y0"] + 3.0 + c
+    plate = rbox(w, h, t, 3.0, px, py, s)
+    plate = plate.cut(Part.makeCylinder(9.0, t + 2.0, Vector(px + w / 2.0, py, s - 1.0)))
+    txt = text_solid(d["engrave"], d["engrave_h"], d["engrave_z"] + 0.4)
+    if txt is not None:
+        txt.rotate(Vector(0, 0, 0), Vector(0, 0, 1), -90)
+        bb = txt.BoundBox
+        txt.translate(Vector(px + w / 2.0 - bb.XLength / 2.0 - bb.XMin,
+                             py + h / 2.0 - bb.YLength / 2.0 - bb.YMin + 4.0,
+                             s - 0.2 - bb.ZMin))
+        plate = plate.cut(txt)
+    return plate.removeSplitter()
+
+
+def build_rail(d):
+    """Orange clip rail, modelled in place at the first y station."""
+    y0 = d["rail_at"][0] + d["wall"] - d["rail_y"] / 2.0
+    z0 = d["ceil"] - d["rail_h"]
+    bar = rbox(d["rail_len"], d["rail_y"], d["rail_h"], 2.0, d["rail_x0"], y0, z0)
+    zc = z0 + d["rail_h"] / 2.0
+    pitch = d["rail_len"] / d["rail_n"]
+    for i in range(d["rail_n"]):
+        cx = d["rail_x0"] + (i + 0.5) * pitch
+        bar = bar.cut(Part.makeCylinder(d["rail_bore"] / 2.0, d["rail_y"] + 2.0,
+                                        Vector(cx, y0 - 1.0, zc), Vector(0, 1, 0)))
+        bar = bar.cut(box(d["rail_mouth"], d["rail_y"] + 2.0, d["rail_h"] / 2.0,
+                          cx - d["rail_mouth"] / 2.0, y0 - 1.0, z0))
+    for pxx in (d["rail_x0"] + 16.0, d["rail_x0"] + d["rail_len"] - 16.0):
+        bar = bar.fuse(Part.makeCylinder(d["peg_d"] / 2.0, 2.0,
+                                         Vector(pxx, y0 + d["rail_y"] / 2.0, d["ceil"])))
+    return bar.removeSplitter()
+
+
+def rail_peg_holes(d):
+    holes = []
+    for yc in d["rail_at"]:
+        for pxx in (d["rail_x0"] + 16.0, d["rail_x0"] + d["rail_len"] - 16.0):
+            holes.append(Part.makeCylinder(d["peg_d"] / 2.0 + 0.15, 2.4,
+                                           Vector(pxx, yc + d["wall"], d["ceil"])))
+    return fuse_all(holes)
+
+
+# -------------------------------------------------------------- base insert --
+
+def build_tray(d):
+    c = d["tray_clr"]
+    w = d["col_x"] - 2 * c
+    h = d["in_y"] - 2 * c
+    px, py = d["col_x0"] + c, d["wall"] + c
+    z0 = d["floor"] + d["ledge_z"]
+    r_in = d["corner_r"] - d["wall"] - c
+    tray = rbox(w, h, d["tray_h"], r_in, px, py, z0)
+    tray = tray.cut(rbox(w - 5.0, h - 5.0, d["tray_h"] - 3.0, max(r_in - 2.5, 2.0),
+                         px + 2.5, py + 2.5, z0 + 3.0))
+    for r in range(d["sock_rows"]):
+        for col in range(d["sock_cols"]):
+            tray = tray.cut(Part.makeCylinder(
+                d["sock_d"] / 2.0, d["tray_h"],
+                Vector(px + w * (r + 0.5) / d["sock_rows"],
+                       py + h * (col + 0.5) / d["sock_cols"], z0 + 3.0)))
+    tray = tray.cut(Part.makeCylinder(10.0, d["tray_h"] + 2.0,
+                                      Vector(px + w / 2.0, py, z0 - 1.0)))
+    return tray.removeSplitter()
+
+
+def tray_ledge(d):
+    z0 = d["floor"] + d["ledge_z"] - 3.0
+    r_in = d["corner_r"] - d["wall"]
+    outer = rbox(d["col_x"], d["in_y"], 3.0, r_in, d["col_x0"], d["wall"], z0)
+    inner = rbox(d["col_x"] - 2 * d["ledge"], d["in_y"] - 2 * d["ledge"], 5.0,
+                 max(r_in - d["ledge"], 1.0),
+                 d["col_x0"] + d["ledge"], d["wall"] + d["ledge"], z0 - 1.0)
+    return outer.cut(inner)
+
+
+def _standing_plate(w, h, t, r, px, pz, grow=0.0):
+    """Plate filleted across its face, stood up in the front wall plane."""
+    plate = rbox(w + 2 * grow, h + 2 * grow, t + grow, r + grow)
+    plate.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 90)
+    plate.translate(Vector(px - grow, t + grow, pz - grow))
+    return plate
+
+
+def build_badge(d):
+    return _standing_plate(d["badge_w"], d["badge_h"], d["badge_t"], 4.0,
+                           d["badge_x"], d["badge_z"]).removeSplitter()
+
+
+def badge_recess(d):
+    return _standing_plate(d["badge_w"], d["badge_h"], d["badge_t"], 4.0,
+                           d["badge_x"], d["badge_z"], grow=0.2)
+
+
+# ---------------------------------------------------------------------- lip --
+
+def lip(d):
+    t, c, h = d["lip_t"], d["lip_clr"], d["lip_h"]
+    w, s = d["wall"], d["seam"]
+    x0, y0 = w + c, w + c
+    r_out = d["corner_r"] - w - c
+    ring = rbox(d["in_x"] - 2 * c, d["in_y"] - 2 * c, h, r_out, x0, y0, s)
+    ring = ring.cut(rbox(d["in_x"] - 2 * c - 2 * t, d["in_y"] - 2 * c - 2 * t, h + 2.0,
+                         max(r_out - t, 0.0), x0 + t, y0 + t, s - 1.0))
+    # keep the front and the forward run of each side, so the lid clears it
+    # as it swings about the back hinge
+    ring = ring.common(box(d["in_x"], d["lip_run"], h + 2.0, x0, y0 - 1.0, s - 1.0))
+    return edge_blend(ring, s + h, 0.6)
+
+
+# -------------------------------------------------------------------- parts --
+
+def build_base(d):
+    w, fl, bd = d["wall"], d["floor"], d["base_d"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["base_h"], d["corner_r"])
+    shell = edge_blend(shell, 0.0, d["bottom_cham"])
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], bd + 1.0, d["corner_r"] - w, w, w, fl))
+
+    pl = d["drone_x"] - 8.0
+    shell = fuse_all([shell,
+                      box(d["div"], d["in_y"], bd, w + d["bay_x"], w, fl),
+                      rbox(pl, pl, d["plinth"], 12.0,
+                           w + (d["bay_x"] - pl) / 2.0, w + (d["bay_y"] - pl) / 2.0, fl),
+                      tray_ledge(d),
+                      latch_lug(d),
+                      lip(d)] + brackets(d))
+
+    shell = shell.cut(hinge_relief(d))
+    shell = shell.fuse(hinge_side(d, 0, above=False))
+    shell = shell.cut(pin_hole(d))
+    shell = shell.cut(bracket_holes(d))
+    shell = shell.cut(badge_recess(d))
+    return shell.removeSplitter()
+
+
+def build_lid(d):
+    w, s = d["wall"], d["seam"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["lid_h"], d["corner_r"], 0, 0, s)
+    shell = edge_blend(shell, s + d["lid_h"], d["top_fil"], fillet=True)
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], d["lid_d"] + 1.0,
+                           d["corner_r"] - w, w, w, s - 1.0))
+
+    shell = fuse_all([shell, parts_box(d)] + latch_ears(d))
+    shell = shell.cut(ear_holes(d))
+    shell = shell.cut(rail_peg_holes(d))
+
+    shell = shell.cut(hinge_relief(d))
+    shell = shell.fuse(hinge_side(d, 1, above=True))
+    shell = shell.cut(pin_hole(d))
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], d["lip_h"], d["corner_r"] - w, w, w, s))
+    return shell.removeSplitter()
+
+
+# ------------------------------------------------------------------- output --
+
+LAYOUT = {                      # name: (colour, export rotation about X)
+    "Base": ((0.16, 0.29, 0.51), 0),
+    "Lid": ((0.18, 0.33, 0.56), 180),
+    "Handle": ((0.20, 0.22, 0.27), 0),
+    "Latch": ((0.95, 0.42, 0.11), -90),
+    "PartsCover": ((0.95, 0.42, 0.11), 180),
+    "ToolRail": ((0.95, 0.42, 0.11), -90),
+    "SocketTray": ((0.20, 0.22, 0.27), 0),
+    "Badge": ((0.95, 0.42, 0.11), -90),
+}
+
+
+def export(shape, name):
+    if P["export_step"]:
+        Part.export([App.ActiveDocument.getObject(name)],
+                    os.path.join(OUT_DIR, name + ".step"))
+    if not P["export_stl"]:
+        return
+    try:
+        import MeshPart
+    except ImportError:
+        return
+    pr = shape.copy()
+    ang = LAYOUT[name][1]
+    if ang:
+        pr.rotate(Vector(0, 0, 0), Vector(1, 0, 0), ang)
+    bb = pr.BoundBox
+    pr.translate(Vector(-bb.XMin, -bb.YMin, -bb.ZMin))
+    mesh = MeshPart.meshFromShape(Shape=pr, LinearDeflection=0.08,
+                                  AngularDeflection=0.35, Relative=False)
+    mesh.write(os.path.join(OUT_DIR, name + ".stl"))
+
+
+def main():
+    d = derive(P)
+    doc = App.getDocument(DOC_NAME) if DOC_NAME in App.listDocuments() \
+        else App.newDocument(DOC_NAME)
+    for obj in list(doc.Objects):
+        doc.removeObject(obj.Name)
+
+    shapes = {
+        "Base": build_base(d),
+        "Lid": build_lid(d),
+        "Handle": build_handle(d),
+        "Latch": build_latch(d),
+        "PartsCover": build_cover(d),
+        "ToolRail": build_rail(d),
+        "SocketTray": build_tray(d),
+        "Badge": build_badge(d),
+    }
+    for name, shape in shapes.items():
+        doc.addObject("Part::Feature", name).Shape = shape
+    rail2 = doc.addObject("Part::Feature", "ToolRail2")      # second copy of the same print
+    rail2.Shape = shapes["ToolRail"]
+    rail2.Placement.Base = Vector(0, d["rail_at"][1] - d["rail_at"][0], 0)
+    doc.recompute()
+
+    if App.GuiUp:
+        import FreeCADGui
+        for name in shapes:
+            doc.getObject(name).ViewObject.ShapeColor = LAYOUT[name][0]
+        rail2.ViewObject.ShapeColor = LAYOUT["ToolRail"][0]
+        FreeCADGui.ActiveDocument.ActiveView.viewIsometric()
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+
+    doc.saveAs(os.path.join(OUT_DIR, DOC_NAME + ".FCStd"))
+    for name, shape in shapes.items():
+        export(shape, name)
+
+    print("closed        %.1f x %.1f x %.1f mm"
+          % (d["ex_x"], d["ex_y"], d["base_h"] + d["lid_h"]))
+    print("drone bay     %.1f x %.1f x %.1f above a %.1f mm plinth"
+          % (d["bay_x"], d["bay_y"], d["base_d"] - d["plinth"], d["plinth"]))
+    print("right bay     %.1f x %.1f, tray shelf %.1f mm up"
+          % (d["col_x"], d["in_y"], d["ledge_z"]))
+    print("parts box     %.1f x %.1f x %.1f under the cover"
+          % (d["pc_x"] - 6.0, d["pc_y"] - 6.0, d["lid_d"] - d["cover_t"] - 2.0))
+    print("tool rails    2 x %d clips, %.0f mm bore" % (d["rail_n"], d["rail_bore"]))
+    print("socket tray   %d sockets, %.0f mm dia"
+          % (d["sock_rows"] * d["sock_cols"], d["sock_d"]))
+    print("hinge         %d knuckles over %.0f mm, %.1f mm pin"
+          % (d["hinge_n"], d["hinge_span"], d["pin_d"] - 0.2))
+    for name, shape in shapes.items():
+        print("%-11s %5.1f cm3  %d solid(s)"
+              % (name, shape.Volume / 1000.0, len(shape.Solids)))
+
+
+main()

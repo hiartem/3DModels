@@ -1,0 +1,177 @@
+# BetaFPV Air75 II — carry case
+
+A copy of the FPV whoop case sold as *"For BETAFPV Case Air65 Ⅱ / Air75 Ⅱ /
+Meteor75 Pro Ⅱ Protective Storage Case … VIFLY WhoopStor 3 HexaCharger"*
+(AliExpress 1005013183744007), modelled from the listing's seven product photos.
+
+Plan dimensions were scaled off the quatrefoil drone cradle, whose outer
+profile is the drone's own 100 × 100 mm footprint — giving a case exterior of
+about 190 × 132 mm. **Model: 186 × 132 × 68 mm closed.**
+
+## Printed parts
+
+| Part | Qty | Colour | Notes |
+|---|---|---|---|
+| Base | 1 | blue | quatrefoil drone bay with sunken duct wells, charger bay, hinge tabs, latch ears, cable flap |
+| Lid | 1 | blue | parts compartment, clamp mounts, latch ears, hinge |
+| CradleRing | 1 | orange | 4-lobe fence around the ducts, 4 locating tabs, pegged to the plateau |
+| ChargerFrame | 1 | orange | bezel filling the charger bay with a 53 × 96 window, 4 bumps, pegged to the floor |
+| PartsCover | 1 | orange | drops on the shelf, finger groove, engraved "Parts / Tools" |
+| BatteryClamp | 1 | orange | 4 slots between round-nosed leaf springs, for 6.0–6.5 mm packs |
+| Latch | 1 | orange | strap: eye on the lid pin, C-cradle snapping over the base pin, S-curved thumb lever below |
+| CableDoor | 1 | orange | bead-and-groove panel in the front wall for the charger lead |
+
+Hardware: 2 × M2 × 16 bolt + nut for the hinge, 2 × ~35 mm of 3 mm rod for the
+latch pins. Nothing else.
+
+## Interior
+
+| | mm |
+|---|---|
+| Drone bay | 113 × 125; four Ø49 duct wells sunk 6 mm into the floor, 14 mm fence above |
+| Cradle span | 108 mm over the ducts (ducts Ø47 on a 75 mm diagonal = 100 mm footprint) |
+| Charger bay | 62 × 125 × 36 |
+| Parts box (lid) | 42 × 109 × 15 under the cover |
+| Battery clamp (lid) | 4 slots, 5.6 mm nose-to-nose, roots open to 6.8 |
+
+Sinking the ducts into the floor is what keeps the real case short: the drone's
+top lands 2 mm below the base rim, so the lid's parts compartment clears it.
+The wells are sunk into a 5 mm plateau rather than the shell floor, so **2.5 mm
+of solid floor remains under them — the outside bottom is closed**.
+
+## Battery clamp
+
+Both walls of every slot are leaf springs with a rolled nose, so the pack rides
+on the round noses and each blade works as a tip-loaded cantilever. Nominal
+nose-to-nose is 5.6 mm, under the thinnest pack, so there is always preload:
+
+| pack | each nose moves | grip | root strain |
+|---|---|---|---|
+| 6.0 mm | 0.20 mm | 2.8 N (0.28 kgf) | 0.24 % |
+| 6.5 mm | 0.45 mm | 6.2 N (0.63 kgf) | 0.54 % |
+
+Well inside PETG's elastic range at both ends of the range. The blade roots sit
+6.8 mm apart, so a thick pack never bottoms on them — all the load is on the noses.
+
+## Back hinge
+
+Two M2 bolt pivots 90 mm apart instead of a piano hinge: each is a Ø8 tab on the
+lid in double shear between two base tabs, with a hex pocket for the nut in the
+outboard tab. No long rod to source, and the pivot axis sits clear of the back
+wall so the lid swings to 130°.
+
+## Inserts
+
+All three base inserts and the lid's clamp locate on Ø4 × 1.8 mm pegs dropped
+into Ø4.3 × 2.0 mm blind holes — the clamp into the lid ceiling, the charger
+frame and cradle ring into the base. 2.0 mm deep leaves 1.5 mm behind a 3.5 mm
+shell, and 6.5 mm behind the bay plateau.
+
+| insert | seats on | contact area | pegs |
+|---|---|---|---|
+| BatteryClamp | lid ceiling | 2588 mm² | 2 |
+| ChargerFrame | bay floor | 2377 mm² | 2 |
+| CradleRing | bay plateau | 1374 mm² | 4, one per waist tab |
+| PartsCover | compartment shelf | 767 mm² | — drops in |
+| CableDoor | sill groove | 85 mm² | — bead and groove |
+
+The charger frame fills the bay rather than sitting inside it: a frame smaller
+than the bay just leaves the floor showing round it. Its bumps sit on the end
+rails — the side rails are only 4 mm wide and a Ø9 bump there punches through
+the bay wall.
+
+## Latch
+
+The strap pivots on the pin through the lid ears and its lower end is a C-cradle
+that snaps over the pin through the base ears:
+
+| | |
+|---|---|
+| cradle bore | Ø3.5 on a Ø3.0 pin — 0.25 mm running clearance |
+| wrap | 214°, so the pin is captured (>180° is the threshold) |
+| mouth | 2.6 mm, i.e. 0.4 mm narrower than the pin — it snaps on |
+| wall around the cradle | 1.6 mm |
+| top of cradle | 1.6 mm above the pin centre |
+
+Strap tension pulls the hook upward, so the pin bears on the cradle's **lower**
+interior arc — material high above the pin carries no load and was trimmed away.
+What is kept above the centre is only the lip that gives the snap: drop it to
+0.8 mm and the wrap falls to exactly 180°, at which point the cradle still holds
+under tension but no longer clips on. `hook_top` sets this.
+
+The mouth opens inboard and tilted 20° up off horizontal, so strap tension seats
+the pin against closed material, while pushing the lever outward swings the
+mouth off it.
+
+## Opening it
+
+Push the thumb lever on the lower edge of the latch strap outward — the strap
+levers off the base pin without needing a fingernail. The strap then swings up
+on its lid pin and the lid is free.
+
+The lever is an ogee: a cubic Bezier with both end tangents vertical, so the
+curvature reverses exactly once, offset by a thickness tapering 2.0 → 1.2 mm
+root to tip. It hangs off the bottom face of the clip, runs the full 25.2 mm
+width of the strap and falls 4.5 mm while swinging 2.25 mm outward. It stays
+inside the strap's own envelope, so the latch sits 15.0 mm proud of the front
+face.
+
+## Charger cable door
+
+A separate panel captured in the wall by a bead-and-groove seat. Its edges carry
+a convex half-round bead; the opening carries the matching concave groove, so
+the bead sits in the groove and **the door cannot move in or out of the wall at
+all**. It can only slide up the side grooves, which the closed lid blocks.
+
+| | |
+|---|---|
+| panel | 38 × 29.7 mm — 2/3 of the 44.5 mm wall height, measured down from the rim |
+| groove | R1.0 in the wall, run as a cylinder along each edge at mid-wall |
+| bead | R0.8 on the door — 0.2 mm clearance |
+| seating | ~85 mm², the sill bead resting in the bottom of its groove |
+
+It slides in from the rim with no force at all — the beads run in the grooves as
+a track rather than snapping across them. `door_h_frac` sets the height as a
+fraction of the wall, so it tracks if the base depth changes.
+
+## Files
+
+- `air75_case.py` — the model. Edit `P` at the top, run in FreeCAD, everything
+  below is regenerated and re-exported.
+- `BetaFPV_Air75_Case.FCStd`, one `.step` and one `.stl` per part
+  (STLs already in print orientation).
+- `air75_case_v1_screwbox.py.bak`, `air75_case_v2_clamshell.py.bak`,
+  `air75_case_v3_guess.py.bak` — earlier versions, the last being the
+  pre-photo interpretation.
+
+## Verified in CAD
+
+Base and lid: zero interference closed, lid swings clear to 130° about the
+hinge. No insert collides with its shell. All eight parts are single watertight
+solids. The Base is one solid, which also confirms the cable flap is still
+attached by its hinge. The bay floor was probed at seven points under the duct wells — solid
+everywhere, no break-through.
+
+## Printing
+
+Everything prints flat with no supports; each STL is already oriented.
+0.2 mm layers, 3 perimeters, 20 % infill.
+**The Latch wants TPU** — on the real case it is a flexible strap that stretches
+over the lower pin. In PETG it still works but needs the pin fit to be loose.
+**BatteryClamp wants PETG**, and so does the Base — its cable flap hinge relies
+on flexure.
+Expect cosmetic droop under the hinge tabs.
+If the lid is tight on the base lip, take 0.2 mm off it or raise `lip_clr`.
+
+## Known gaps
+
+The photos do not resolve wall thickness or the exact section heights, so the
+3.5 mm walls and the 39.5 / 23.5 mm base/lid split are inferred — the front-view
+measurement put the two halves at roughly 25 mm of front face each, which the
+height here follows only loosely because it is driven by `drone_h` instead.
+The two fin combs the real case carries in the lid are not modelled — dropped
+as not useful, leaving that area of the lid free. Two variant-only accessories
+in the listing (a folding stand arm and a phone cradle for the right bay) are
+likewise not modelled. The battery clamp and the tethered
+cable door are additions, not copies — the real case has no battery holder and
+its door appears to be retained only by the closed lid.

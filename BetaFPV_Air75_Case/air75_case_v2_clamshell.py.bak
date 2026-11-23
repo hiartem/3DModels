@@ -1,0 +1,403 @@
+"""Hinged toolbox-style carry case for the BetaFPV Air75 II (2026) whoop.
+
+Clamshell: base and lid share a pinned knuckle hinge along the back edge,
+two snap latches on the front, and a moulded grab pocket in the base front.
+Base holds the drone and a charger/tools bay; lid holds batteries, props and
+a spare-motor rack.
+
+Drone specs (fpvua.com product page):
+    frame footprint 100 x 100 mm, 75 mm motor-to-motor diagonal,
+    1.6" Gemfan 1614 props, Air II canopy, 1S BT2.0 LAVA II packs, ~21 g.
+Overall drone height is not published; DRONE_H below is the one number to
+re-measure and retype.
+
+Run inside FreeCAD (Macro, or exec from the Python console) to rebuild.
+Printed parts: Base, Lid.  Hardware: one 3 mm rod for the hinge pin.
+"""
+
+import os
+
+import FreeCAD as App
+import Part
+from FreeCAD import Vector
+
+DOC_NAME = "BetaFPV_Air75_Case"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+
+P = dict(
+    # --- drone envelope -------------------------------------------------
+    drone_x=100.0,            # frame footprint, ducts included
+    drone_y=100.0,
+    drone_h=40.0,             # frame + Air II canopy; antenna lies flat
+    drone_clr=2.5,            # clearance per side
+    plinth=4.0,               # lifts the drone so fingers reach under the ducts
+
+    # --- shell ----------------------------------------------------------
+    wall=2.4,
+    floor=2.4,
+    lid_d=20.0,               # interior depth of the lid tray
+    fillet=6.0,               # outer vertical edge radius
+    div=2.4,                  # internal divider wall thickness
+
+    # --- back hinge ------------------------------------------------------
+    hinge_r=4.0,              # knuckle radius
+    hinge_span=120.0,
+    hinge_n=5,                # alternating base/lid knuckles
+    hinge_gap=0.3,            # axial clearance per knuckle face
+    hinge_clr=0.45,           # radial relief cut on the mating part
+    pin_d=3.2,
+    web=8.0,                  # knuckle web height
+
+    # --- front snap latches -----------------------------------------------
+    latch_w=22.0,
+    latch_off=62.0,           # +/- from case centreline
+    latch_t=2.0,              # cantilever thickness
+    latch_proj=2.2,           # lug projection off the front face
+    latch_clr=0.5,
+
+    # --- grab pocket -------------------------------------------------------
+    grip_w=92.0,
+    grip_d=16.0,              # how far the boss stands off the front face
+    grip_h=40.0,
+    grip_hole_w=70.0,
+    grip_hole_h=26.0,
+
+    # --- base: charger / tools column ---------------------------------------
+    col_x=50.0,               # ViFly Whoopstor V3 ~ 92 x 38 x 22 lies along Y
+
+    # --- lid: battery slots, 1S BT2.0 packs on edge --------------------------
+    bat_n=4,
+    bat_len=64.0,
+    bat_w=9.5,
+    bat_div=2.0,
+    bat_row=44.0,             # depth of the battery + rack row
+
+    # --- lid: spare 0802 motor / driver rack ---------------------------------
+    rack_h=14.0,              # depth of the motor sockets
+    rack_y=22.0,              # the rest of the row stays an open channel
+    rack_d=9.0,
+    rack_pitch=10.0,
+
+    # --- base/lid register lip -----------------------------------------------
+    lip_h=2.5,
+    lip_t=1.6,
+    lip_clr=0.35,
+    lip_run=60.0,             # how far the side lips run back from the front
+
+    export_stl=True,
+    export_step=True,
+)
+
+
+def _edges_in_plane(shape, axis, value, tol=1e-6):
+    idx = {"x": 0, "y": 1, "z": 2}[axis]
+    out = []
+    for e in shape.Edges:
+        lo = (e.BoundBox.XMin, e.BoundBox.YMin, e.BoundBox.ZMin)[idx]
+        hi = (e.BoundBox.XMax, e.BoundBox.YMax, e.BoundBox.ZMax)[idx]
+        if abs(lo - value) < tol and abs(hi - value) < tol:
+            out.append(e)
+    return out
+
+
+def _vertical_edges(shape):
+    out = []
+    for e in shape.Edges:
+        if len(e.Vertexes) != 2:
+            continue
+        a, b = e.Vertexes[0].Point, e.Vertexes[1].Point
+        if abs(a.x - b.x) < 1e-7 and abs(a.y - b.y) < 1e-7:
+            out.append(e)
+    return out
+
+
+def box(sx, sy, sz, px=0.0, py=0.0, pz=0.0):
+    s = Part.makeBox(sx, sy, sz)
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def rbox(sx, sy, sz, r, px=0.0, py=0.0, pz=0.0):
+    """Box with filleted vertical edges."""
+    s = Part.makeBox(sx, sy, sz)
+    if r > 1e-6:
+        s = s.makeFillet(r, _vertical_edges(s))
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def prism_yz(pts, x0, dx):
+    """Polygon given as (y, z) pairs, extruded along +x."""
+    vs = [Vector(x0, y, z) for (y, z) in pts]
+    vs.append(vs[0])
+    return Part.Face(Part.Wire(Part.makePolygon(vs))).extrude(Vector(dx, 0, 0))
+
+
+def chamfer_top(shape, c, ztop):
+    edges = _edges_in_plane(shape, "z", ztop)
+    return shape.makeChamfer(c, edges) if edges else shape
+
+
+def derive(p):
+    d = dict(p)
+    d["bay_x"] = p["drone_x"] + 2 * p["drone_clr"]
+    d["bay_y"] = p["drone_y"] + 2 * p["drone_clr"]
+    d["base_d"] = p["plinth"] + p["drone_h"] + 2.0
+    d["in_x"] = d["bay_x"] + p["div"] + p["col_x"]
+    d["in_y"] = d["bay_y"]
+    d["ex_x"] = d["in_x"] + 2 * p["wall"]
+    d["ex_y"] = d["in_y"] + 2 * p["wall"]
+    d["base_h"] = p["floor"] + d["base_d"]
+    d["lid_h"] = p["floor"] + p["lid_d"]
+    d["seam"] = d["base_h"]
+    d["cx"] = d["ex_x"] / 2.0
+    d["hub_y"] = d["ex_y"] + p["hinge_r"]        # hinge axis, clear of the back wall
+    d["knuckle"] = p["hinge_span"] / p["hinge_n"]
+    d["hinge_x0"] = d["cx"] - p["hinge_span"] / 2.0
+    return d
+
+
+# ---------------------------------------------------------------- hinge ----
+
+def knuckle_spans(d, parity):
+    out = []
+    for i in range(d["hinge_n"]):
+        if i % 2 != parity:
+            continue
+        x0 = d["hinge_x0"] + i * d["knuckle"] + d["hinge_gap"]
+        out.append((x0, d["knuckle"] - 2 * d["hinge_gap"]))
+    return out
+
+
+def hinge_relief(d):
+    """Full-width cut so the other half's knuckles clear the back edge."""
+    c = Part.makeCylinder(d["hinge_r"] + d["hinge_clr"], d["ex_x"] + 2.0,
+                          Vector(-1.0, d["hub_y"], d["seam"]), Vector(1, 0, 0))
+    return c
+
+
+def hinge_side(d, parity, above):
+    """Knuckles plus their webs for one half; webs stay on one side of the seam."""
+    z0 = d["seam"] if above else d["seam"] - d["web"]
+    solids = []
+    for x0, ln in knuckle_spans(d, parity):
+        solids.append(Part.makeCylinder(d["hinge_r"], ln, Vector(x0, d["hub_y"], d["seam"]),
+                                        Vector(1, 0, 0)))
+        solids.append(box(ln, d["hub_y"] + d["hinge_r"] - (d["ex_y"] - d["wall"]), d["web"],
+                          x0, d["ex_y"] - d["wall"], z0))
+    shape = solids[0]
+    for s in solids[1:]:
+        shape = shape.fuse(s)
+    return shape
+
+
+def pin_hole(d):
+    x0 = d["hinge_x0"] + 3.0
+    return Part.makeCylinder(d["pin_d"] / 2.0, d["hinge_span"] - 3.0 + 4.0,
+                             Vector(x0, d["hub_y"], d["seam"]), Vector(1, 0, 0))
+
+
+# ---------------------------------------------------------------- latch ----
+
+def latch_lugs(d):
+    """Ramped catches on the base front face."""
+    s = d["seam"]
+    t = d["latch_proj"]
+    pts = [(0.0, s - 4.0), (-t, s - 10.0), (-t, s - 14.0), (0.0, s - 14.0)]
+    out = []
+    for sign in (-1, 1):
+        x0 = d["cx"] + sign * d["latch_off"] - d["latch_w"] / 2.0
+        out.append(prism_yz(pts, x0, d["latch_w"]))
+    return out
+
+
+def latch_tongues(d):
+    """Snap cantilevers hanging off the lid front face."""
+    s = d["seam"]
+    inner = -(d["latch_proj"] + d["latch_clr"])       # clear of the lug tip
+    outer = inner - d["latch_t"]
+    out = []
+    for sign in (-1, 1):
+        x0 = d["cx"] + sign * d["latch_off"] - d["latch_w"] / 2.0
+        w = d["latch_w"]
+        part = box(w, d["wall"] - outer, 7.0, x0, outer, s)          # bridge to the lid wall
+        part = part.fuse(box(w, d["latch_t"], 30.0, x0, outer, s - 30.0))   # strap
+        part = part.fuse(box(w, 4.0, 6.0, x0, outer - 2.0, s - 30.0))       # thumb pad
+        part = part.fuse(prism_yz([(inner, s - 14.0), (-0.2, s - 14.0),
+                                   (inner, s - 19.0)], x0, w))             # hook
+        out.append(part)
+    return out
+
+
+# ----------------------------------------------------------------- grip ----
+
+def grip(d):
+    boss = rbox(d["grip_w"], d["grip_d"], d["grip_h"], 4.0,
+                d["cx"] - d["grip_w"] / 2.0, -d["grip_d"], 0.0)
+    r = d["grip_hole_h"] / 2.0
+    zc = d["grip_h"] / 2.0
+    flat = d["grip_hole_w"] - 2 * r
+    hole = box(flat, d["grip_d"] + 1.0, d["grip_hole_h"],
+               d["cx"] - flat / 2.0, -d["grip_d"] - 1.0, zc - r)
+    for sign in (-1, 1):
+        hole = hole.fuse(Part.makeCylinder(r, d["grip_d"] + 1.0,
+                                           Vector(d["cx"] + sign * flat / 2.0,
+                                                  -d["grip_d"] - 1.0, zc),
+                                           Vector(0, 1, 0)))
+    return boss, hole
+
+
+# ------------------------------------------------------------------ lip ----
+
+def lip(d):
+    t, c, h = d["lip_t"], d["lip_clr"], d["lip_h"]
+    w, s = d["wall"], d["seam"]
+    x0, y0 = w + c, w + c
+    x1 = w + d["in_x"] - c - t
+    segs = [box(d["in_x"] - 2 * c, t, h, x0, y0, s),
+            box(t, d["lip_run"], h, x0, y0, s),
+            box(t, d["lip_run"], h, x1, y0, s)]
+    shape = chamfer_top(segs[0], 0.6, s + h)
+    for seg in segs[1:]:
+        shape = shape.fuse(chamfer_top(seg, 0.6, s + h))
+    # trim the square corners back to the lid's filleted inner wall
+    return shape.common(rbox(d["in_x"] - 2 * c, d["in_y"] - 2 * c, h + 1.0,
+                             d["fillet"] - w - c, x0, y0, s - 0.5))
+
+
+# ----------------------------------------------------------------- parts ---
+
+def build_base(d):
+    w, fl, bd = d["wall"], d["floor"], d["base_d"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["base_h"], d["fillet"])
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], bd + 1.0, d["fillet"] - w, w, w, fl))
+
+    boss, hole = grip(d)
+    shell = shell.fuse(boss)
+
+    # drone bay / tools column divider and the drone plinth
+    shell = shell.fuse(box(d["div"], d["in_y"], bd, w + d["bay_x"], w, fl))
+    pl = d["drone_x"] - 8.0
+    shell = shell.fuse(box(pl, pl, d["plinth"],
+                           w + (d["bay_x"] - pl) / 2.0, w + (d["bay_y"] - pl) / 2.0, fl))
+
+    shell = shell.fuse(lip(d))
+    for lug in latch_lugs(d):
+        shell = shell.fuse(lug)
+
+    shell = shell.cut(hinge_relief(d))
+    shell = shell.fuse(hinge_side(d, 0, above=False))
+    shell = shell.cut(pin_hole(d))
+    shell = shell.cut(hole)
+    return shell.removeSplitter()
+
+
+def build_lid(d):
+    """Modelled closed, sitting on the base; z = seam is the rim."""
+    w, s, ld = d["wall"], d["seam"], d["lid_d"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["lid_h"], d["fillet"], 0, 0, s)
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], ld + 1.0, d["fillet"] - w, w, w, s - 1.0))
+
+    row = d["bat_row"]
+    blk = d["bat_n"] * d["bat_w"] + (d["bat_n"] - 1) * d["bat_div"]
+    solids = [box(d["div"], d["in_y"], ld, w + d["bat_len"], w, s),            # column split
+              box(d["in_x"], d["div"], ld, w, w + row, s)]                     # row split
+    pitch = d["bat_w"] + d["bat_div"]
+    for i in range(d["bat_n"] - 1):
+        solids.append(box(d["bat_len"], d["bat_div"], ld,
+                          w, w + d["bat_w"] + i * pitch, s))
+    # spare-motor / driver rack: a block hung off the lid ceiling, sockets
+    # opening towards the rim so parts drop in when the lid is folded back
+    rack_x0 = w + d["bat_len"] + d["div"]
+    rack_w = w + d["in_x"] - rack_x0
+    rack_y0 = w + row - d["rack_y"]
+    rack_z0 = s + ld - d["rack_h"]
+    solids.append(box(rack_w, d["rack_y"], d["rack_h"], rack_x0, rack_y0, rack_z0))
+
+    for sld in solids:
+        shell = shell.fuse(sld)
+
+    n = int((rack_w - 6.0) // d["rack_pitch"])
+    span = (n - 1) * d["rack_pitch"]
+    for i in range(n):
+        cx = rack_x0 + rack_w / 2.0 - span / 2.0 + i * d["rack_pitch"]
+        shell = shell.cut(Part.makeCylinder(d["rack_d"] / 2.0, d["rack_h"],
+                                            Vector(cx, rack_y0 + d["rack_y"] / 2.0, rack_z0)))
+
+    for tongue in latch_tongues(d):
+        shell = shell.fuse(tongue)
+
+    shell = shell.cut(hinge_relief(d))
+    shell = shell.fuse(hinge_side(d, 1, above=True))
+    shell = shell.cut(pin_hole(d))
+    # keep the internal dividers clear of the base lip
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], d["lip_h"], d["fillet"] - w, w, w, s))
+    return shell.removeSplitter()
+
+
+# ---------------------------------------------------------------- output ---
+
+def export(shape, name, d):
+    if P["export_step"]:
+        Part.export([App.ActiveDocument.getObject(name)],
+                    os.path.join(OUT_DIR, name + ".step"))
+    if not P["export_stl"]:
+        return
+    try:
+        import MeshPart
+    except ImportError:
+        return
+    printable = shape.copy()
+    if name == "Lid":                       # flip so the outer face is on the bed
+        printable.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)
+    bb = printable.BoundBox
+    printable.translate(Vector(-bb.XMin, -bb.YMin, -bb.ZMin))
+    mesh = MeshPart.meshFromShape(Shape=printable, LinearDeflection=0.08,
+                                  AngularDeflection=0.35, Relative=False)
+    mesh.write(os.path.join(OUT_DIR, name + ".stl"))
+
+
+def main():
+    d = derive(P)
+    doc = App.getDocument(DOC_NAME) if DOC_NAME in App.listDocuments() \
+        else App.newDocument(DOC_NAME)
+    for obj in list(doc.Objects):
+        doc.removeObject(obj.Name)
+
+    shapes = {"Base": build_base(d), "Lid": build_lid(d)}
+    for name, shape in shapes.items():
+        feat = doc.addObject("Part::Feature", name)
+        feat.Shape = shape
+
+    doc.recompute()
+    if App.GuiUp:
+        import FreeCADGui
+        for name, col in (("Base", (0.17, 0.30, 0.50)), ("Lid", (0.20, 0.36, 0.60))):
+            doc.getObject(name).ViewObject.ShapeColor = col
+        FreeCADGui.ActiveDocument.ActiveView.viewIsometric()
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+
+    doc.saveAs(os.path.join(OUT_DIR, DOC_NAME + ".FCStd"))
+    for name, shape in shapes.items():
+        export(shape, name, d)
+
+    print("closed      %.1f x %.1f x %.1f mm (%.1f deep with grip + hinge)"
+          % (d["ex_x"], d["ex_y"], d["base_h"] + d["lid_h"],
+             d["ex_y"] + d["grip_d"] + 2 * d["hinge_r"]))
+    print("drone bay   %.1f x %.1f, %.1f mm above the %.1f mm plinth"
+          % (d["bay_x"], d["bay_y"], d["base_d"] - d["plinth"], d["plinth"]))
+    print("tools bay   %.1f x %.1f x %.1f mm" % (d["col_x"], d["in_y"], d["base_d"]))
+    print("battery     %d slots of %.1f x %.1f x %.1f mm"
+          % (d["bat_n"], d["bat_len"], d["bat_w"], d["lid_d"]))
+    print("prop bin    %.1f x %.1f x %.1f mm"
+          % (d["bat_len"], d["in_y"] - d["bat_row"] - d["div"], d["lid_d"]))
+    print("motor rack  %.0f sockets of %.1f mm dia x %.1f mm"
+          % ((d["in_x"] - d["bat_len"] - d["div"] - 6.0) // d["rack_pitch"],
+             d["rack_d"], d["rack_h"]))
+    print("hinge       %d knuckles over %.0f mm, %.1f mm pin"
+          % (d["hinge_n"], d["hinge_span"], d["pin_d"] - 0.2))
+    for name, shape in shapes.items():
+        print("%s volume %.1f cm3" % (name, shape.Volume / 1000.0))
+
+
+main()

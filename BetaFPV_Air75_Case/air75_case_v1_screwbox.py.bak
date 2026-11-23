@@ -1,0 +1,284 @@
+"""Parametric carry case for the BetaFPV Air75 II (2026) whoop.
+
+Drone specs (fpvua.com product page):
+    frame footprint 100 x 100 mm, 75 mm motor-to-motor diagonal,
+    1.6" Gemfan 1614 props, Air II canopy, 1S BT2.0 LAVA II packs, ~21 g.
+Overall drone height is not published; DRONE_H below is the one number to
+re-measure and retype.
+
+Run inside FreeCAD (Macro, or exec from the Python console) to rebuild.
+Two solids are produced: "Base" and "Lid", joined by 4x M3 screws.
+"""
+
+import os
+
+import FreeCAD as App
+import Part
+from FreeCAD import Vector
+
+DOC_NAME = "BetaFPV_Air75_Case"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+
+P = dict(
+    # --- drone envelope -------------------------------------------------
+    drone_x=100.0,            # frame footprint, ducts included
+    drone_y=100.0,
+    drone_h=40.0,             # frame + Air II canopy; antenna lies flat
+    drone_clr=2.5,            # clearance per side
+
+    # --- shell ----------------------------------------------------------
+    wall=2.4,
+    floor=2.4,
+    base_d=24.0,              # interior depth of the base tray
+    lid_d=18.0,               # interior depth of the lid tray
+    fillet=6.0,               # outer vertical edge radius
+    div=2.4,                  # internal divider wall thickness
+
+    # --- M3 corner screws -----------------------------------------------
+    post=10.0,                # square corner boss
+    screw_pilot=2.5,          # self-tapping M3 into the base post
+    screw_clear=3.4,          # through-hole in the lid
+    cs_dia=6.4,               # countersink for a DIN 7991 M3 head
+    cs_depth=3.0,
+    screw_depth=18.0,         # pilot hole depth in the base post
+
+    # --- lid / base tongue-and-groove ------------------------------------
+    lip_h=3.0,
+    lip_t=1.4,
+    lip_clr=0.25,
+
+    # --- battery bay: 4x 1S BT2.0 pack standing on edge -------------------
+    bat_n=4,
+    bat_len=64.0,             # pack length + connector slack
+    bat_w=9.5,                # pack thickness + slack
+    bat_div=2.0,
+    bat_floor=5.0,            # raised pad so packs sit flush with the rim
+
+    # --- prop bin: a set of 40 mm Gemfan 1614 ----------------------------
+    prop_floor=8.0,
+
+    # --- charger / tools row (ViFly Whoopstor V3 ~ 92 x 38 x 22) ---------
+    rowc=49.0,
+
+    # --- drone bay retention ---------------------------------------------
+    side_rib=5.0,
+    finger=30.0,              # gap in the side ribs to grab the drone
+
+    # --- lid press pad over the accessories -------------------------------
+    pad_h=15.0,
+    pad_wall=2.4,
+
+    export_stl=True,
+    export_step=True,
+)
+
+
+def _vertical_edges(shape):
+    out = []
+    for e in shape.Edges:
+        if len(e.Vertexes) != 2:
+            continue
+        a, b = e.Vertexes[0].Point, e.Vertexes[1].Point
+        if abs(a.x - b.x) < 1e-7 and abs(a.y - b.y) < 1e-7:
+            out.append(e)
+    return out
+
+
+def box(sx, sy, sz, px=0.0, py=0.0, pz=0.0):
+    s = Part.makeBox(sx, sy, sz)
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def rbox(sx, sy, sz, r, px=0.0, py=0.0, pz=0.0):
+    """Box with filleted vertical edges."""
+    s = Part.makeBox(sx, sy, sz)
+    if r > 1e-6:
+        s = s.makeFillet(r, _vertical_edges(s))
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def ring(sx, sy, sz, r_out, t, px, py, pz):
+    outer = rbox(sx, sy, sz, r_out, px, py, pz)
+    inner = rbox(sx - 2 * t, sy - 2 * t, sz + 2.0,
+                 max(r_out - t, 0.0), px + t, py + t, pz - 1.0)
+    return outer.cut(inner)
+
+
+def derive(p):
+    d = dict(p)
+    d["bay_x"] = p["drone_x"] + 2 * p["drone_clr"]
+    d["bay_y"] = p["drone_y"] + 2 * p["drone_clr"]
+    d["rowb"] = p["bat_n"] * p["bat_w"] + (p["bat_n"] - 1) * p["bat_div"]
+    d["in_x"] = d["bay_x"] + 2 * p["side_rib"]
+    d["in_y"] = d["bay_y"] + p["div"] + d["rowb"] + p["div"] + p["rowc"]
+    d["ex_x"] = d["in_x"] + 2 * p["wall"]
+    d["ex_y"] = d["in_y"] + 2 * p["wall"]
+    d["base_h"] = p["floor"] + p["base_d"]
+    d["lid_h"] = p["floor"] + p["lid_d"]
+    d["acc_y0"] = d["bay_y"] + p["div"]          # interior-local start of row B
+    d["rowc_y0"] = d["acc_y0"] + d["rowb"] + p["div"]
+    return d
+
+
+def post_centers(d):
+    w, post = d["wall"], d["post"]
+    c = w + post / 2.0
+    return [(c, c), (d["ex_x"] - c, c), (c, d["ex_y"] - c), (d["ex_x"] - c, d["ex_y"] - c)]
+
+
+def build_base(d):
+    w, fl, bd = d["wall"], d["floor"], d["base_d"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["base_h"], d["fillet"])
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], bd + 1.0,
+                           d["fillet"] - w, w, w, fl))
+
+    solids = []
+    for cx, cy in post_centers(d):
+        solids.append(box(d["post"], d["post"], bd,
+                          cx - d["post"] / 2.0, cy - d["post"] / 2.0, fl))
+
+    # drone bay side ribs, interrupted mid-span for finger access
+    seg = (d["bay_y"] - d["finger"]) / 2.0
+    for px in (w, w + d["in_x"] - d["side_rib"]):
+        for py in (w, w + d["bay_y"] - seg):
+            solids.append(box(d["side_rib"], seg, bd, px, py, fl))
+
+    # row dividers
+    solids.append(box(d["in_x"], d["div"], bd, w, w + d["bay_y"], fl))
+    solids.append(box(d["in_x"], d["div"], bd, w, w + d["rowc_y0"] - d["div"], fl))
+
+    # battery bay: raised pad, dividers, and the wall against the prop bin
+    by = w + d["acc_y0"]
+    solids.append(box(d["bat_len"], d["rowb"], d["bat_floor"], w, by, fl))
+    pitch = d["bat_w"] + d["bat_div"]
+    for i in range(d["bat_n"] - 1):
+        solids.append(box(d["bat_len"], d["bat_div"], bd - d["bat_floor"],
+                          w, by + d["bat_w"] + i * pitch, fl + d["bat_floor"]))
+    solids.append(box(d["div"], d["rowb"], bd, w + d["bat_len"], by, fl))
+
+    # prop bin floor
+    prop_x0 = w + d["bat_len"] + d["div"]
+    solids.append(box(w + d["in_x"] - prop_x0, d["rowb"], d["prop_floor"],
+                      prop_x0, by, fl))
+
+    for s in solids:
+        shell = shell.fuse(s)
+
+    # sealing lip, standing proud of the rim
+    shell = shell.fuse(ring(d["in_x"] - 2 * d["lip_clr"], d["in_y"] - 2 * d["lip_clr"],
+                            d["lip_h"], d["fillet"] - w - d["lip_clr"], d["lip_t"],
+                            w + d["lip_clr"], w + d["lip_clr"], d["base_h"]))
+
+    for cx, cy in post_centers(d):
+        hole = Part.makeCylinder(d["screw_pilot"] / 2.0, d["screw_depth"],
+                                 Vector(cx, cy, d["base_h"] - d["screw_depth"]))
+        shell = shell.cut(hole)
+
+    return shell.removeSplitter()
+
+
+def build_lid(d):
+    """Modelled in assembled orientation: z=0 is the rim that meets the base."""
+    w, ld = d["wall"], d["lid_d"]
+    shell = rbox(d["ex_x"], d["ex_y"], d["lid_h"], d["fillet"])
+    shell = shell.cut(rbox(d["in_x"], d["in_y"], ld + 1.0,
+                           d["fillet"] - w, w, w, -1.0))
+
+    solids = []
+    for cx, cy in post_centers(d):
+        solids.append(box(d["post"], d["post"], ld,
+                          cx - d["post"] / 2.0, cy - d["post"] / 2.0, 0.0))
+
+    # press pad: hollow tube hanging from the ceiling over the accessory rows
+    pad_z = ld - d["pad_h"]
+    acc_len = d["in_y"] - d["acc_y0"]
+    pad = box(d["in_x"], acc_len, d["pad_h"], w, w + d["acc_y0"], pad_z)
+    pad = pad.cut(box(d["in_x"] - 2 * d["pad_wall"], acc_len - 2 * d["pad_wall"],
+                      d["pad_h"] + 1.0, w + d["pad_wall"],
+                      w + d["acc_y0"] + d["pad_wall"], pad_z - 1.0))
+    solids.append(pad)
+    solids.append(box(d["in_x"], d["pad_wall"], d["pad_h"],
+                      w, w + d["rowc_y0"] - d["div"], pad_z))
+    solids.append(box(d["pad_wall"], d["rowb"], d["pad_h"],
+                      w + d["bat_len"], w + d["acc_y0"], pad_z))
+
+    for s in solids:
+        shell = shell.fuse(s)
+
+    # groove for the base lip
+    groove_t = d["lip_t"] + 2 * d["lip_clr"]
+    shell = shell.cut(ring(d["in_x"], d["in_y"], d["lip_h"] + 0.2,
+                           d["fillet"] - w, groove_t, w, w, -0.1))
+
+    for cx, cy in post_centers(d):
+        shell = shell.cut(Part.makeCylinder(d["screw_clear"] / 2.0, d["lid_h"] + 2.0,
+                                            Vector(cx, cy, -1.0)))
+        cone = Part.makeCone(d["screw_clear"] / 2.0, d["cs_dia"] / 2.0, d["cs_depth"],
+                             Vector(cx, cy, d["lid_h"] - d["cs_depth"]))
+        shell = shell.cut(cone)
+
+    return shell.removeSplitter()
+
+
+def export(shape, name, d):
+    if P["export_step"]:
+        Part.export([App.ActiveDocument.getObject(name)],
+                    os.path.join(OUT_DIR, name + ".step"))
+    if not P["export_stl"]:
+        return
+    try:
+        import MeshPart
+    except ImportError:
+        return
+    printable = shape.copy()
+    if name == "Lid":                       # flip so the top plate is on the bed
+        printable.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)
+        printable.translate(Vector(0, d["ex_y"], d["lid_h"]))
+    mesh = MeshPart.meshFromShape(Shape=printable, LinearDeflection=0.08,
+                                  AngularDeflection=0.35, Relative=False)
+    mesh.write(os.path.join(OUT_DIR, name + ".stl"))
+
+
+def main():
+    d = derive(P)
+    doc = App.getDocument(DOC_NAME) if DOC_NAME in App.listDocuments() \
+        else App.newDocument(DOC_NAME)
+    for obj in list(doc.Objects):
+        doc.removeObject(obj.Name)
+
+    shapes = {"Base": build_base(d), "Lid": build_lid(d)}
+    for name, shape in shapes.items():
+        feat = doc.addObject("Part::Feature", name)
+        feat.Shape = shape
+        if name == "Lid":                   # park the lid beside the base
+            feat.Placement.Base = Vector(d["ex_x"] + 15.0, 0, 0)
+
+    doc.recompute()
+    if App.GuiUp:
+        import FreeCADGui
+        for name, col in (("Base", (0.25, 0.28, 0.33)), ("Lid", (0.85, 0.45, 0.15))):
+            doc.getObject(name).ViewObject.ShapeColor = col
+        FreeCADGui.ActiveDocument.ActiveView.viewIsometric()
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+
+    doc.saveAs(os.path.join(OUT_DIR, DOC_NAME + ".FCStd"))
+    for name, shape in shapes.items():
+        export(shape, name, d)
+
+    print("exterior  %.1f x %.1f x %.1f mm (closed)"
+          % (d["ex_x"], d["ex_y"], d["base_h"] + d["lid_h"]))
+    print("drone bay %.1f x %.1f x %.1f mm"
+          % (d["bay_x"], d["bay_y"], d["base_d"] + d["lid_d"]))
+    print("battery   %d slots of %.1f x %.1f x %.1f mm"
+          % (d["bat_n"], d["bat_len"], d["bat_w"], d["base_d"] - d["bat_floor"]))
+    print("prop bin  %.1f x %.1f x %.1f mm"
+          % (d["in_x"] - d["bat_len"] - d["div"], d["rowb"], d["base_d"] - d["prop_floor"]))
+    print("tools row %.1f x %.1f x %.1f mm (%.1f mm clear full width)"
+          % (d["in_x"], d["rowc"], d["base_d"], d["rowc"] - d["post"]))
+    for name, shape in shapes.items():
+        print("%s volume %.1f cm3" % (name, shape.Volume / 1000.0))
+
+
+main()
