@@ -1,0 +1,247 @@
+# -*- coding: utf-8 -*-
+# Будує параметричну модель руки-витяжки під полицю Holzmann WT06.
+# Усі розміри — у таблиці Params (Spreadsheet). Змінили значення -> Ctrl+R (Recompute).
+# Можна запускати як макрос у FreeCAD (Macro -> Macros... -> Execute) або через freecadcmd.
+import FreeCAD as App, Part
+from FreeCAD import Vector, Rotation, Placement
+
+DOC_NAME = "fume_arm_WT06"
+doc = App.newDocument(DOC_NAME)
+
+# ---------------- ПАРАМЕТРИ ----------------
+params = [
+ ("link1", 400, "Ланка 1, між осями"),
+ ("link2", 400, "Ланка 2, між осями"),
+ ("tube_d", 20, "Зовн. діаметр труби ланок"),
+ ("drop_d", 16, "Зовн. діаметр вертикальної трубки"),
+ ("hose_od", 52, "Зовн. діаметр гофри (виміряти!)"),
+ ("hose_id", 49, "Внутр. діаметр гофри (штуцер)"),
+ ("bolt_d", 8, "Вісь шарнірів M8"),
+ ("hex_af", 13, "Голова M8 під ключ"),
+ ("hex_h", 5.5, "Висота голови M8"),
+ ("plate_screw", 5, "Гвинти в полицю M5"),
+ ("clamp_screw", 4, "Фіксація труби M4"),
+ ("thumb_screw", 5, "Фіксатор телескопа M5"),
+ ("tol", 0.35, "Зазор посадки"),
+ ("hub_d", 44, "Діаметр маточини"),
+ ("hub_h", 30, "Висота маточини"),
+ ("sock_len", 40, "Глибина гнізда труби"),
+ ("sock_wall", 4.5, "Стінка гнізда"),
+ ("plate_x", 130, "Пластина: довжина"),
+ ("plate_y", 100, "Пластина: ширина"),
+ ("plate_t", 8, "Пластина: товщина"),
+ ("holes_x", 110, "Отвори пластини: крок X"),
+ ("holes_y", 80, "Отвори пластини: крок Y"),
+ ("boss_h", 20, "Висота втулки основи"),
+ ("sleeve_h", 60, "Гільза телескопа: висота"),
+ ("mouth_x", 110, "Розтруб: ширина"),
+ ("mouth_y", 40, "Розтруб: глибина"),
+ ("noz_h", 60, "Розтруб: висота"),
+ ("noz_w", 2.2, "Розтруб: стінка"),
+ ("spig_h", 25, "Штуцер: висота"),
+ ("clip_w", 14, "Кліпса: ширина"),
+ ("clip_wall", 3, "Кліпса: стінка"),
+]
+ss = doc.addObject("Spreadsheet::Sheet", "Params")
+ss.set("A1", "Параметр"); ss.set("B1", "Значення, мм"); ss.set("C1", "Опис")
+for i, (a, v, d) in enumerate(params, start=2):
+    ss.set("A%d" % i, a); ss.set("B%d" % i, str(v)); ss.set("C%d" % i, d)
+    ss.setAlias("B%d" % i, a)
+ss.setColumnWidth("C", 260)
+doc.recompute()
+P = "Params."
+
+# ---------------- ДОПОМІЖНІ ----------------
+def _place(o, x, y, z, rot=None):
+    if rot is not None:
+        o.Placement = Placement(Vector(0, 0, 0), rot)
+    for ax, e in (("x", x), ("y", y), ("z", z)):
+        e = str(e)
+        if e.replace(".", "").replace("-", "").isdigit():
+            setattr(o.Placement.Base, ax, float(e))
+            o.Placement = Placement(Vector(o.Placement.Base), o.Placement.Rotation)
+        else:
+            o.setExpression("Placement.Base." + ax, e)
+
+def cyl(grp, name, r, h, x=0, y=0, z=0, rot=None):
+    o = doc.addObject("Part::Cylinder", name)
+    o.setExpression("Radius", r); o.setExpression("Height", h)
+    _place(o, x, y, z, rot); grp.append(o); return o
+
+def box(grp, name, lx, ly, lz, x=0, y=0, z=0, rot=None):
+    o = doc.addObject("Part::Box", name)
+    o.setExpression("Length", lx); o.setExpression("Width", ly); o.setExpression("Height", lz)
+    _place(o, x, y, z, rot); grp.append(o); return o
+
+def hexp(grp, name, af, h, x=0, y=0, z=0, rot=None):
+    o = doc.addObject("Part::Prism", name)
+    o.Polygon = 6
+    o.setExpression("Circumradius", "(%s)/2/cos(30 deg)" % af)
+    o.setExpression("Height", h)
+    _place(o, x, y, z, rot); grp.append(o); return o
+
+def fuse(name, objs):
+    o = doc.addObject("Part::MultiFuse", name); o.Shapes = objs; o.Refine = True
+    for s in objs: s.Visibility = False
+    return o
+
+def cut(name, base, tools):
+    t = fuse(name + "_tools", tools) if len(tools) > 1 else tools[0]
+    t.Visibility = False
+    o = doc.addObject("Part::Cut", name); o.Base = base; o.Tool = t; o.Refine = True
+    base.Visibility = False
+    return o
+
+def container(label, objs):
+    pt = doc.addObject("App::Part", label)
+    for o in objs: pt.addObject(o)
+    return pt
+
+ROT_X = Rotation(Vector(0, 1, 0), 90)    # вісь циліндра -> +X
+ROT_Y = Rotation(Vector(1, 0, 0), -90)   # вісь циліндра -> +Y
+sock_r   = P+"tube_d/2 + "+P+"sock_wall"
+sock_x0  = P+"hub_d/2 - 6"
+bore_x0  = P+"hub_d/2 - 3"
+
+def socket(add, rem, pre, z0):
+    cyl(add, pre+"Socket", sock_r, P+"sock_len + 6", sock_x0, 0, z0, ROT_X)
+    cyl(rem, pre+"TubeBore", "("+P+"tube_d + "+P+"tol)/2", P+"sock_len + 10", bore_x0, 0, z0, ROT_X)
+    for k, xe in (("A", P+"hub_d/2 + 10"), ("B", P+"hub_d/2 + "+P+"sock_len - 10")):
+        cyl(rem, pre+"ScrewHole"+k, "("+P+"clamp_screw + 0.4)/2", "2*("+sock_r+") + 4",
+            xe, 0, z0+" - ("+sock_r+") - 2")
+
+bolt_r = "("+P+"bolt_d + 0.4)/2"
+
+# ---------------- ОСНОВА ----------------
+add, rem = [], []
+box(add, "Base_Plate", P+"plate_x", P+"plate_y", P+"plate_t",
+    "-"+P+"plate_x/2 + 20", "-"+P+"plate_y/2", P+"boss_h")
+cyl(add, "Base_Boss", P+"hub_d/2", P+"boss_h + 1")
+for i, rot in enumerate([Rotation(), Rotation(Vector(0,0,1),90), Rotation(Vector(0,0,1),180), Rotation(Vector(0,0,1),270)]):
+    o = box(add, "Base_Rib%d" % i, P+"hub_d/2 + 18", "5", "9", 0, 0, 0, rot)
+    o.setExpression("Placement.Base.x", "%s*2.5" % ["0","1","0","-1"][i])
+    o.setExpression("Placement.Base.y", "%s*2.5" % ["-1","0","1","0"][i])
+    o.setExpression("Placement.Base.z", P+"boss_h - 8")
+cyl(rem, "Base_BoltHole", bolt_r, P+"boss_h + "+P+"plate_t + 20", 0, 0, -10)
+hexp(rem, "Base_HexPocket", P+"hex_af + 2*"+P+"tol", P+"hex_h + 0.5", 0, 0,
+     P+"boss_h + "+P+"plate_t - "+P+"hex_h")
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        cyl(rem, "Base_M5_%s%s" % ("p" if sx>0 else "m", "p" if sy>0 else "m"),
+            "("+P+"plate_screw + 0.4)/2", P+"boss_h + "+P+"plate_t + 10",
+            "20 + (%d)*%sholes_x/2" % (sx, P), "(%d)*%sholes_y/2" % (sy, P), -5)
+base = cut("Base", fuse("Base_Body", add), rem)
+container("01_Base", [base])
+
+# ---------------- МАТОЧИНА (друкувати 2 шт.) ----------------
+add, rem = [], []
+cyl(add, "Hub_Body", P+"hub_d/2", P+"hub_h")
+socket(add, rem, "Hub_", P+"hub_h/2")
+cyl(rem, "Hub_BoltHole", bolt_r, P+"hub_h + 20", 0, 0, -10)
+cyl(rem, "Hub_WasherRecess", "12.5", "4", 0, 0, -1)
+hub = cut("Hub", fuse("Hub_Solid", add), rem)
+container("02_Hub_x2", [hub])
+
+# ---------------- ЛІКОТЬ ----------------
+add, rem = [], []
+cyl(add, "Elbow_Body", P+"hub_d/2", P+"hub_h")
+socket(add, rem, "Elbow_", P+"hub_h/2")
+cyl(rem, "Elbow_BoltHole", bolt_r, P+"hub_h + 20", 0, 0, -10)
+hexp(rem, "Elbow_HexPocket", P+"hex_af + 2*"+P+"tol", P+"hex_h + 0.5", 0, 0, P+"hub_h - "+P+"hex_h")
+elbow = cut("Elbow", fuse("Elbow_Solid", add), rem)
+container("03_Elbow", [elbow])
+
+# ---------------- КІНЕЦЬ ЛАНКИ 2 / ГІЛЬЗА ТЕЛЕСКОПА ----------------
+add, rem = [], []
+sl_r = "("+P+"drop_d + 12)/2"
+cyl(add, "End_Sleeve", sl_r, P+"sleeve_h", 0, 0, "-("+P+"sleeve_h - "+P+"hub_h)/2")
+cyl(add, "End_Body", P+"hub_d*0.4", P+"hub_h")
+socket(add, rem, "End_", P+"hub_h/2")
+cyl(add, "End_ScrewBoss", "7", "10", "-("+sl_r+") - 6", 0, P+"hub_h/2", ROT_X)
+cyl(rem, "End_DropBore", "("+P+"drop_d + 0.5)/2", "300", 0, 0, -150)
+cyl(rem, "End_ThumbHole", "("+P+"thumb_screw + 0.4)/2", "20", "-("+sl_r+") - 10", 0, P+"hub_h/2", ROT_X)
+hexp(rem, "End_NutTrap", "9.2", "4.2", "-("+sl_r+") - 4.6", 0, P+"hub_h/2", ROT_X)
+box(rem, "End_NutSlot", "4.2", "9.4/cos(30 deg)", "30", "-("+sl_r+") - 4.6", "-4.7/cos(30 deg)", P+"hub_h/2")
+endp = cut("EndPiece", fuse("End_Solid", add), rem)
+container("04_EndPiece", [endp])
+
+# ---------------- НАСАДКА-РОЗТРУБ ----------------
+def loft(name, rect_lx, rect_ly, rect_z, circ_r, circ_z):
+    pl = doc.addObject("Part::Plane", name + "_Rect")
+    pl.setExpression("Length", rect_lx); pl.setExpression("Width", rect_ly)
+    pl.setExpression("Placement.Base.x", "-(" + rect_lx + ")/2")
+    pl.setExpression("Placement.Base.y", "-(" + rect_ly + ")/2")
+    pl.setExpression("Placement.Base.z", rect_z)
+    ci = doc.addObject("Part::RegularPolygon", name + "_Top")   # 64-кутник замість кола: стабільний лофт
+    ci.Polygon = 64; ci.setExpression("Circumradius", circ_r)
+    ci.setExpression("Placement.Base.z", circ_z)
+    lo = doc.addObject("Part::Loft", name); lo.Sections = [pl, ci]; lo.Solid = True; lo.Ruled = True
+    pl.Visibility = False; ci.Visibility = False
+    return lo
+
+add, rem = [], []
+outer = loft("Noz_Outer", P+"mouth_x + 2*"+P+"noz_w", P+"mouth_y + 2*"+P+"noz_w", "0", P+"hose_id/2 + 0.3", P+"noz_h + 0.5")
+add.append(outer)
+cyl(add, "Noz_Spigot", P+"hose_id/2", P+"spig_h", 0, 0, P+"noz_h")
+co = doc.addObject("Part::Cone", "Noz_Bead")
+co.setExpression("Radius1", P+"hose_id/2"); co.setExpression("Radius2", P+"hose_id/2 + 1"); co.Height = 4
+co.setExpression("Placement.Base.z", P+"noz_h + "+P+"spig_h - 6"); add.append(co)
+ly = P+"mouth_y/2 + "+P+"drop_d/2 + 3"
+cyl(add, "Noz_DropSleeve", "("+P+"drop_d + 7)/2", "30 + "+P+"spig_h", 0, ly, P+"noz_h - 30")
+box(add, "Noz_DropWeb", "12", P+"drop_d/2 + 6", "30 + "+P+"spig_h", -6, P+"mouth_y/2 - 2", P+"noz_h - 30")
+inner = loft("Noz_Inner", P+"mouth_x", P+"mouth_y", "-0.1", P+"hose_id/2 - "+P+"noz_w - 0.3", P+"noz_h + 0.5")
+rem.append(inner)
+cyl(rem, "Noz_SpigotBore", P+"hose_id/2 - "+P+"noz_w", P+"spig_h + 10", 0, 0, P+"noz_h - 1")
+cyl(rem, "Noz_DropBore", "("+P+"drop_d + 0.5)/2", "100", 0, ly, P+"noz_h - 20")
+cyl(rem, "Noz_M3", "1.6", "30", 0, ly, P+"noz_h + "+P+"spig_h - 10", ROT_X)
+nozzle = cut("Nozzle", fuse("Noz_Solid", add), rem)
+container("05_Nozzle", [nozzle])
+
+# ---------------- КЛІПСА ГОФРИ (6–8 шт.) ----------------
+add, rem = [], []
+ring_r = "("+P+"hose_od + 1)/2"
+ty = ring_r+" + "+P+"clip_wall + "+P+"tube_d/2 + 1"
+cyl(add, "Clip_Ring", ring_r+" + "+P+"clip_wall", P+"clip_w")
+cyl(add, "Clip_TubeGrip", P+"tube_d/2 + "+P+"clip_wall", P+"clip_w", 0, ty, 0)
+box(add, "Clip_Neck", "12", P+"tube_d/2 + "+P+"clip_wall + 2", P+"clip_w", -6, ring_r, 0)
+for s, xe in (("L", "-10"), ("R", "2")):
+    box(add, "Clip_Ear"+s, "8", "7", P+"clip_w", xe, "-("+ring_r+") - "+P+"clip_wall - 6", 0)
+cyl(rem, "Clip_RingBore", ring_r, P+"clip_w + 2", 0, 0, -1)
+cyl(rem, "Clip_TubeBore", "("+P+"tube_d + "+P+"tol)/2", P+"clip_w + 2", 0, ty, -1)
+box(rem, "Clip_SnapOpen", P+"tube_d*0.76", "30", P+"clip_w + 2", "-"+P+"tube_d*0.38", ty, -1)
+box(rem, "Clip_Split", "4", P+"clip_wall + 8", P+"clip_w + 2", -2, "-("+ring_r+") - "+P+"clip_wall - 7", -1)
+cyl(rem, "Clip_TieHole", "1.7", "30", -15, "-("+ring_r+") - "+P+"clip_wall - 2.5", P+"clip_w/2", ROT_X)
+clip = cut("Clip", fuse("Clip_Solid", add), rem)
+container("06_Clip_x8", [clip])
+
+# ---------------- ЗБІРКА (лише для перегляду) ----------------
+asm = doc.addObject("App::Part", "00_Assembly_preview")
+def link(label, target, x, y, z, rot=Rotation()):
+    l = doc.addObject("App::Link", label); l.LinkedObject = target
+    l.Placement = Placement(Vector(0,0,0), rot)
+    for ax, e in (("x", x), ("y", y), ("z", z)):
+        l.setExpression("Placement.Base." + ax, e)
+    asm.addObject(l); return l
+FLIP = Rotation(Vector(1,0,0), 180)
+R180 = Rotation(Vector(0,0,1), 180)
+# z = 0 — нижня площина полиці
+link("A_Base", base, "0", "0", "-("+P+"boss_h + "+P+"plate_t)", Rotation())
+link("A_Hub1", hub, "0", "0", "-("+P+"boss_h + "+P+"plate_t) - "+P+"hub_h - 0.5")
+link("A_Elbow", elbow, P+"link1", "0", "-("+P+"boss_h + "+P+"plate_t) - "+P+"hub_h - 0.5", R180)
+link("A_Hub2", hub, P+"link1", "0", "-("+P+"boss_h + "+P+"plate_t) - 2*"+P+"hub_h - 1")
+link("A_End", endp, P+"link1 + "+P+"link2", "0", "-("+P+"boss_h + "+P+"plate_t) - 2*"+P+"hub_h - 1", R180)
+for nm, x0, zz in (("A_Tube1", "0", "-("+P+"boss_h + "+P+"plate_t) - "+P+"hub_h/2 - 0.5"),
+                   ("A_Tube2", P+"link1", "-("+P+"boss_h + "+P+"plate_t) - 1.5*"+P+"hub_h - 1")):
+    t = doc.addObject("Part::Cylinder", nm)
+    t.setExpression("Radius", P+"tube_d/2")
+    t.setExpression("Height", ("%slink1" if nm=="A_Tube1" else "%slink2") % P + " - 2*(" + bore_x0 + ")")
+    t.Placement = Placement(Vector(0,0,0), ROT_X)
+    t.setExpression("Placement.Base.x", x0 + " + " + bore_x0)
+    t.setExpression("Placement.Base.z", zz)
+    asm.addObject(t)
+doc.recompute()
+
+# Табличка довжин труб для відрізання
+ss.set("E1", "Довжини для відрізання"); ss.set("E2", "Труба ланки 1"); ss.set("F2", "=link1 - 2*(hub_d/2 - 3)")
+ss.set("E3", "Труба ланки 2"); ss.set("F3", "=link2 - 2*(hub_d/2 - 3)")
+doc.recompute()
