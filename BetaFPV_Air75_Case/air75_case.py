@@ -14,7 +14,7 @@ No carry handle - the real case has none.
 
 Base:  quatrefoil drone bay - four duct wells sunk into the floor with a
        separate ring fence around them - plus a charger bay with a frame.
-Lid:   a "Parts / Tools" compartment with a drop-in cover, and a sprung
+Lid:   a "Parts / Tools" compartment closed by a sliding door, and a sprung
        battery clamp.
 
 Drone specs (fpvua.com): 100 x 100 mm footprint, 75 mm motor-to-motor
@@ -23,7 +23,7 @@ Overall drone height is not published; drone_h below is the one number to
 re-measure and retype.
 
 Printed parts: Base, Lid, CradleRing, ChargerFrame, PartsCover, BatteryClamp,
-Latch, CableDoor.  Hardware: 2 x M2 x 16 bolt + nut for the hinge, two 3 mm latch pins.
+Latch, CableDoor.  Hardware: 2 x M2 x 25 bolt + nut for the hinge, two 3 mm latch pins.
 
 Run inside FreeCAD (Macro, or exec from the Python console) to rebuild.
 """
@@ -90,9 +90,12 @@ P = dict(
     # station, each in double shear between two base lugs.
     hinge_at=45.0,            # +/- x from the centreline
     lug_r=4.0,                # Ø8 tab around an M2 bolt
-    lug_t_base=4.0,
-    lug_t_lid=5.0,
-    lug_gap=0.4,
+    # Wide tabs: the lid's side play at the latch is the running clearance
+    # divided by the tab width, so width is what makes the lid sit firmly.
+    # Stack = 12 + 2 x 6 + 2 x 0.3 = 24.6, which an M2 x 25 bolt just spans.
+    lug_t_base=6.0,
+    lug_t_lid=12.0,
+    lug_gap=0.3,
     lug_clr=0.4,
     bolt_d=2.2,               # M2 clearance
     nut_af=4.2,               # M2 nut across flats + fit
@@ -127,8 +130,18 @@ P = dict(
     pc_y=115.0,
     pc_wall=3.0,
     pc_inset=4.0,
+    # The cover is a sliding door.  Its edges are chamfered into a dovetail
+    # that runs in matching undercuts in the two end walls; those walls carry
+    # on inboard as rail arms, so the door is still fully captured when open.
+    # It slides toward the middle of the lid, over the cut-down inboard wall.
     cover_t=3.0,
     cover_clr=0.3,
+    cover_rail=1.4,           # dovetail undercut; leaves 1.6 mm of a 3 mm wall
+    cover_lift=0.2,           # play between the door and the wall it rides over
+    cover_det_r=1.0,          # detent ridge on that wall, clicks into the door
+    cover_det_h=0.6,          # how far the ridge stands proud
+    cover_det_len=30.0,
+    cover_det_in=4.0,         # open-position groove, in from the leading edge
     engrave="Parts / Tools",
     engrave_h=9.0,
     engrave_z=0.6,
@@ -337,6 +350,15 @@ def derive(p):
     d["pc_x0"] = p["wall"] + p["pc_inset"]
     d["pc_y0"] = p["wall"] + (p["in_y"] - p["pc_y"]) / 2.0
     d["ceil"] = d["seam"] + p["lid_d"]
+    # sliding door: outer face flush with the box walls, which the lip
+    # clearance cut ends lip_h above the seam
+    d["cv_z0"] = d["seam"] + p["lip_h"]
+    d["cv_zc"] = d["cv_z0"] + p["cover_t"] + p["cover_lift"]   # top of the sill
+    d["cv_x0"] = d["pc_x0"] + p["pc_wall"] - p["cover_rail"] + p["cover_clr"]
+    d["cv_x1"] = d["pc_x0"] + p["pc_x"]
+    d["cv_det_x"] = d["cv_x1"] - p["pc_wall"] / 2.0            # ridge, mid-sill
+    d["cv_det_z"] = d["cv_zc"] + p["cover_det_r"] - p["cover_det_h"]
+    d["cv_travel"] = d["cv_det_x"] - (d["cv_x0"] + p["cover_det_in"])
     # nose-to-nose is the working gap, so the blade centres sit further apart
     d["bc_sep"] = p["bc_gap"] + 2 * p["bc_nose_r"]
     d["bc_slot"] = d["bc_sep"] + p["bc_blade_t"]          # outer face to outer face
@@ -645,35 +667,84 @@ def build_charger_frame(d):
 
 # --------------------------------------------------------------- lid insert --
 
+def _round_end_plate(sx, sy, sz, r, px, py, pz):
+    """Plate with only its -x corners rounded - the end that tucks into the
+    closed end of the parts box."""
+    s = Part.makeBox(sx, sy, sz)
+    s = s.makeFillet(r, [e for e in _vertical_edges(s) if e.BoundBox.XMax < 1e-6])
+    s.translate(Vector(px, py, pz))
+    return s
+
+
+def _dovetail(shape, z, size):
+    """Chamfer the outline in plane z - and fail loudly, because a door that
+    silently loses its dovetail simply falls out of the rails."""
+    out = edge_blend(shape, z, size)
+    if out.isSame(shape) or abs(out.Volume - shape.Volume) < 1e-6:
+        raise RuntimeError("dovetail chamfer failed")
+    return out
+
+
+def cover_slot(d):
+    """Envelope the door sweeps: its closed position plus the run out along
+    the rail arms, with the dovetail chamfer narrowing it toward the rim."""
+    pw, u = d["pc_wall"], d["cover_rail"]
+    x0 = d["pc_x0"] + pw - u
+    y0 = d["pc_y0"] + pw - u
+    slot = _round_end_plate(d["cv_x1"] + d["cv_travel"] + 10.0 - x0,
+                            d["pc_y"] - 2 * pw + 2 * u,
+                            d["cv_zc"] - d["cv_z0"], 4.0 + u, x0, y0, d["cv_z0"])
+    return _dovetail(slot, d["cv_z0"], u)
+
+
 def parts_box(d):
-    """Walled compartment in the lid plus the shelf the cover rests on."""
-    s, t, pw = d["seam"], d["cover_t"], d["pc_wall"]
+    """Walled compartment in the lid, with the rails its sliding door runs in.
+
+    The two end walls are undercut into a dovetail and carry on inboard as
+    rail arms; the inboard wall is cut down into a sill the door passes over,
+    with a detent ridge along it."""
+    s, pw = d["seam"], d["pc_wall"]
     outer = rbox(d["pc_x"], d["pc_y"], d["lid_d"], 7.0, d["pc_x0"], d["pc_y0"], s)
     inner = rbox(d["pc_x"] - 2 * pw, d["pc_y"] - 2 * pw, d["lid_d"] + 2.0, 4.0,
                  d["pc_x0"] + pw, d["pc_y0"] + pw, s - 1.0)
     walls = outer.cut(inner)
-    shelf = rbox(d["pc_x"] - 2 * pw, d["pc_y"] - 2 * pw, 2.0, 4.0,
-                 d["pc_x0"] + pw, d["pc_y0"] + pw, s + t)
-    shelf = shelf.cut(rbox(d["pc_x"] - 2 * pw - 6.0, d["pc_y"] - 2 * pw - 6.0, 4.0, 1.0,
-                           d["pc_x0"] + pw + 3.0, d["pc_y0"] + pw + 3.0, s + t - 1.0))
-    return walls.fuse(shelf)
+    arms = [box(d["cv_travel"] + 7.0, pw, d["lid_d"], d["cv_x1"] - 7.0, y, s)
+            for y in (d["pc_y0"], d["pc_y0"] + d["pc_y"] - pw)]
+    body = fuse_all([walls] + arms).cut(cover_slot(d))
+    yc = d["pc_y0"] + d["pc_y"] / 2.0
+    ridge = Part.makeCylinder(d["cover_det_r"], d["cover_det_len"],
+                              Vector(d["cv_det_x"], yc - d["cover_det_len"] / 2.0,
+                                     d["cv_det_z"]), Vector(0, 1, 0))
+    return body.fuse(ridge)
 
 
 def build_cover(d):
-    s, c, t, pw = d["seam"], d["cover_clr"], d["cover_t"], d["pc_wall"]
-    w = d["pc_x"] - 2 * pw - 2 * c
-    h = d["pc_y"] - 2 * pw - 2 * c
-    px, py = d["pc_x0"] + pw + c, d["pc_y0"] + pw + c
-    plate = rbox(w, h, t, 4.0, px, py, s)
-    # finger groove along the inboard edge, as on the real cover
-    plate = plate.cut(rbox(4.0, h - 36.0, 1.4, 1.2, px + w - 8.0, py + 18.0, s - 0.001))
+    """Sliding door: dovetailed on three edges, square on the inboard one."""
+    c, t, pw, u = d["cover_clr"], d["cover_t"], d["pc_wall"], d["cover_rail"]
+    z0 = d["cv_z0"]
+    px, py = d["cv_x0"], d["pc_y0"] + pw - u + c
+    w = d["cv_x1"] - px
+    h = d["pc_y"] - 2 * pw + 2 * u - 2 * c
+    plate = _dovetail(_round_end_plate(w, h, t, 4.0 + u - c, px, py, z0), z0, u)
+    # finger pull across the slide direction, along the inboard edge
+    plate = plate.cut(rbox(6.0, h - 36.0, 1.5, 1.2, px + w - 10.0, py + 18.0, z0 - 0.001))
+    # detent grooves in the inside face: one over the sill ridge when shut,
+    # one that reaches it at full travel
+    gl = d["cover_det_len"] + 2.0
+    for gx in (d["cv_det_x"], px + d["cover_det_in"]):
+        plate = plate.cut(Part.makeCylinder(d["cover_det_r"] + 0.2, gl,
+                                            Vector(gx, py + h / 2.0 - gl / 2.0,
+                                                   d["cv_det_z"]), Vector(0, 1, 0)))
     txt = text_solid(d["engrave"], d["engrave_h"], d["engrave_z"] + 0.4)
     if txt is not None:
         txt.rotate(Vector(0, 0, 0), Vector(0, 0, 1), -90)
+        # the engraved face looks down out of the lid, so the text is mirrored
+        # to read correctly from that side
+        txt = txt.mirror(Vector(0, 0, 0), Vector(1, 0, 0))
         bb = txt.BoundBox
         txt.translate(Vector(px + w / 2.0 - bb.XLength / 2.0 - bb.XMin - 3.0,
                              py + h / 2.0 - bb.YLength / 2.0 - bb.YMin,
-                             s - 0.2 - bb.ZMin))
+                             z0 - 0.2 - bb.ZMin))
         plate = plate.cut(txt)
     return plate.removeSplitter()
 
@@ -909,9 +980,10 @@ def main():
           % (2 * (d["duct_p"] + d["duct_r"] + 1.0 + d["ring_wall"])))
     print("charger bay   %.1f x %.1f x %.1f mm, bezel window %.0f x %.0f"
           % (d["col_x"], d["in_y"], d["base_d"], d["cf_win_x"], d["cf_win_y"]))
-    print("parts box     %.1f x %.1f x %.1f under the cover"
+    print("parts box     %.1f x %.1f x %.1f behind the sliding door,"
+          " %.1f mm travel"
           % (d["pc_x"] - 2 * d["pc_wall"], d["pc_y"] - 2 * d["pc_wall"],
-             d["lid_d"] - d["cover_t"] - 2.0))
+             d["ceil"] - d["cv_zc"], d["cv_travel"]))
     print("battery clamp %d slots, %.1f mm nose-to-nose for %.1f-%.1f mm packs"
           " (roots open to %.1f)"
           % (d["bc_n"], d["bc_gap"], d["bat_t_min"], d["bat_t_max"], d["bc_root_gap"]))
@@ -927,8 +999,9 @@ def main():
           " R%.1f bead in an R%.1f groove"
           % (d["door_w"], d["door_h"], 100 * d["door_h_frac"], d["base_h"],
              d["door_groove_r"] - d["door_clr"], d["door_groove_r"]))
-    print("hinge         2 M2 bolt pivots %.0f mm apart, double shear, hex nut pocket"
-          % (2 * d["hinge_at"]))
+    print("hinge         2 M2 bolt pivots %.0f mm apart, double shear, hex nut pocket,"
+          " %.1f mm stack (%.0f mm lid tab)"
+          % (2 * d["hinge_at"], hinge_stack(d), d["lug_t_lid"]))
     for name, shape in shapes.items():
         print("%-13s %5.1f cm3  %d solid(s)"
               % (name, shape.Volume / 1000.0, len(shape.Solids)))

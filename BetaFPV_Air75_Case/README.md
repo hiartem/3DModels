@@ -13,15 +13,15 @@ about 190 × 132 mm. **Model: 186 × 132 × 68 mm closed.**
 | Part | Qty | Colour | Notes |
 |---|---|---|---|
 | Base | 1 | blue | quatrefoil drone bay with sunken duct wells, charger bay, hinge tabs, latch ears, cable flap |
-| Lid | 1 | blue | parts compartment, clamp mounts, latch ears, hinge |
+| Lid | 1 | blue | parts compartment with door rails, clamp mounts, latch ears, hinge |
 | CradleRing | 1 | orange | 4-lobe fence around the ducts, 4 locating tabs, pegged to the plateau |
 | ChargerFrame | 1 | orange | bezel filling the charger bay with a 53 × 96 window, 4 bumps, pegged to the floor |
-| PartsCover | 1 | orange | drops on the shelf, finger groove, engraved "Parts / Tools" |
+| PartsCover | 1 | orange | sliding door on dovetail rails, finger pull, engraved "Parts / Tools" |
 | BatteryClamp | 1 | orange | 4 slots between round-nosed leaf springs, for 6.0–6.5 mm packs |
 | Latch | 1 | orange | strap: eye on the lid pin, C-cradle snapping over the base pin, S-curved thumb lever below |
 | CableDoor | 1 | orange | bead-and-groove panel in the front wall for the charger lead |
 
-Hardware: 2 × M2 × 16 bolt + nut for the hinge, 2 × ~35 mm of 3 mm rod for the
+Hardware: 2 × M2 × 25 bolt + nut for the hinge, 2 × ~35 mm of 3 mm rod for the
 latch pins. Nothing else.
 
 ## Interior
@@ -31,7 +31,7 @@ latch pins. Nothing else.
 | Drone bay | 113 × 125; four Ø49 duct wells sunk 6 mm into the floor, 14 mm fence above |
 | Cradle span | 108 mm over the ducts (ducts Ø47 on a 75 mm diagonal = 100 mm footprint) |
 | Charger bay | 62 × 125 × 36 |
-| Parts box (lid) | 42 × 109 × 15 under the cover |
+| Parts box (lid) | 42 × 109 × 14.3 behind the sliding door |
 | Battery clamp (lid) | 4 slots, 5.6 mm nose-to-nose, roots open to 6.8 |
 
 Sinking the ducts into the floor is what keeps the real case short: the drone's
@@ -60,6 +60,11 @@ lid in double shear between two base tabs, with a hex pocket for the nut in the
 outboard tab. No long rod to source, and the pivot axis sits clear of the back
 wall so the lid swings to 130°.
 
+The tabs are wide — 12 mm on the lid between two 6 mm base tabs, 0.3 mm gaps,
+24.6 mm per station — because the lid's side play is the running clearance
+divided by the tab width. An M2 × 25 bolt spans the stack exactly, ending flush
+in the nut.
+
 ## Inserts
 
 All three base inserts and the lid's clamp locate on Ø4 × 1.8 mm pegs dropped
@@ -72,13 +77,32 @@ shell, and 6.5 mm behind the bay plateau.
 | BatteryClamp | lid ceiling | 2588 mm² | 2 |
 | ChargerFrame | bay floor | 2377 mm² | 2 |
 | CradleRing | bay plateau | 1374 mm² | 4, one per waist tab |
-| PartsCover | compartment shelf | 767 mm² | — drops in |
+| PartsCover | dovetail rails in the box end walls | — | — slides in |
 | CableDoor | sill groove | 85 mm² | — bead and groove |
 
 The charger frame fills the bay rather than sitting inside it: a frame smaller
 than the bay just leaves the floor showing round it. Its bumps sit on the end
 rails — the side rails are only 4 mm wide and a Ø9 bump there punches through
 the bay wall.
+
+## Parts door
+
+The cover is a sliding door rather than a drop-in plate. Three of its edges are
+chamfered 1.4 mm into a dovetail; the two end walls of the parts box are
+undercut to match and carry on 40 mm inboard as rail arms, so the door is held
+along both ends through its whole travel and cannot drop out of the lid. The
+inboard wall is cut down into a sill the door passes over.
+
+| | |
+|---|---|
+| travel | 40.6 mm toward the middle of the lid — opens 39.5 of the 42 mm box |
+| dovetail | 1.4 mm at 45°, 0.3 mm clearance, 1.6 mm of wall left behind it |
+| detent | R1.0 ridge on the sill, 0.6 mm proud, clicking into a groove at shut and at fully open |
+| in between | the ridge drags 0.4 mm on the door's inside face, so it stays where it is left |
+| open end | 21 mm short of the battery clamp |
+
+Slide it in from the open end of the rail arms; pulling past the open detent
+takes it back out. `cover_rail`, `cover_det_h` and `cover_clr` set the fit.
 
 ## Latch
 
@@ -146,7 +170,9 @@ fraction of the wall, so it tracks if the base depth changes.
 
 ## Verified in CAD
 
-Base and lid: zero interference closed, lid swings clear to 130° about the
+The parts door has zero interference with the lid at both detent positions,
+is blocked from lifting out or pushing in at either, and clears the clamp and
+the base when left open. Base and lid: zero interference closed, lid swings clear to 130° about the
 hinge. No insert collides with its shell. All eight parts are single watertight
 solids. The Base is one solid, which also confirms the cable flap is still
 attached by its hinge. The bay floor was probed at seven points under the duct wells — solid
@@ -161,6 +187,9 @@ over the lower pin. In PETG it still works but needs the pin fit to be loose.
 **BatteryClamp wants PETG**, and so does the Base — its cable flap hinge relies
 on flexure.
 Expect cosmetic droop under the hinge tabs.
+The parts door prints inside face down; its rails in the lid are 45° and need
+no support. If it runs tight, raise `cover_clr`; if the click is too weak, raise
+`cover_det_h`.
 If the lid is tight on the base lip, take 0.2 mm off it or raise `lip_clr`.
 
 ## Known gaps
