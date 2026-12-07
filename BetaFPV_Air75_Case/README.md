@@ -96,13 +96,16 @@ inboard wall is cut down into a sill the door passes over.
 | | |
 |---|---|
 | travel | 40.6 mm toward the middle of the lid — opens 39.5 of the 42 mm box |
-| dovetail | 1.4 mm at 45°, 0.3 mm clearance, 1.6 mm of wall left behind it |
+| dovetail | 1.4 mm at 45°, 1.6 mm of wall left behind it |
+| fit across the rails | door 112.2 mm in a 111.8 mm slot — 0.2 mm a side over nominal, set from a print that rattled at 0.3 mm clearance |
+| fit at the closed end | 0.3 mm clearance |
 | detent | R1.0 ridge on the sill, 0.6 mm proud, clicking into a groove at shut and at fully open |
 | in between | the ridge drags 0.4 mm on the door's inside face, so it stays where it is left |
 | open end | 21 mm short of the battery clamp |
 
 Slide it in from the open end of the rail arms; pulling past the open detent
-takes it back out. `cover_rail`, `cover_det_h` and `cover_clr` set the fit.
+takes it back out. `cover_clr_y` sets the fit across the rails (door only — the
+lid does not change with it), `cover_rail` and `cover_det_h` the rest.
 
 ## Latch
 
@@ -170,7 +173,9 @@ fraction of the wall, so it tracks if the base depth changes.
 
 ## Verified in CAD
 
-The parts door has zero interference with the lid at both detent positions,
+The parts door, at its original 0.3 mm side clearance, has zero interference
+with the lid at both detent positions — it is now deliberately 0.2 mm a side
+over the slot, fitted to the print —
 is blocked from lifting out or pushing in at either, and clears the clamp and
 the base when left open. Base and lid: zero interference closed, lid swings clear to 130° about the
 hinge. No insert collides with its shell. All eight parts are single watertight
@@ -188,7 +193,7 @@ over the lower pin. In PETG it still works but needs the pin fit to be loose.
 on flexure.
 Expect cosmetic droop under the hinge tabs.
 The parts door prints inside face down; its rails in the lid are 45° and need
-no support. If it runs tight, raise `cover_clr`; if the click is too weak, raise
+no support. If it runs tight, raise `cover_clr_y`; if the click is too weak, raise
 `cover_det_h`.
 If the lid is tight on the base lip, take 0.2 mm off it or raise `lip_clr`.
 

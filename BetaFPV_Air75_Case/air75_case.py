@@ -136,6 +136,11 @@ P = dict(
     # It slides toward the middle of the lid, over the cut-down inboard wall.
     cover_t=3.0,
     cover_clr=0.3,
+    # Across the rails the door is fitted to the print, not to the CAD: at
+    # 0.3 a side it rattled, so it is 1 mm wider overall.  Nominally that is
+    # 0.2 mm a side of interference with the slot - door-only, the lid and
+    # its rails are unchanged.
+    cover_clr_y=-0.2,
     cover_rail=1.4,           # dovetail undercut; leaves 1.6 mm of a 3 mm wall
     cover_lift=0.2,           # play between the door and the wall it rides over
     cover_det_r=1.0,          # detent ridge on that wall, clicks into the door
@@ -722,9 +727,10 @@ def build_cover(d):
     """Sliding door: dovetailed on three edges, square on the inboard one."""
     c, t, pw, u = d["cover_clr"], d["cover_t"], d["pc_wall"], d["cover_rail"]
     z0 = d["cv_z0"]
-    px, py = d["cv_x0"], d["pc_y0"] + pw - u + c
+    cy = d["cover_clr_y"]
+    px, py = d["cv_x0"], d["pc_y0"] + pw - u + cy
     w = d["cv_x1"] - px
-    h = d["pc_y"] - 2 * pw + 2 * u - 2 * c
+    h = d["pc_y"] - 2 * pw + 2 * u - 2 * cy
     plate = _dovetail(_round_end_plate(w, h, t, 4.0 + u - c, px, py, z0), z0, u)
     # finger pull across the slide direction, along the inboard edge
     plate = plate.cut(rbox(6.0, h - 36.0, 1.5, 1.2, px + w - 10.0, py + 18.0, z0 - 0.001))
