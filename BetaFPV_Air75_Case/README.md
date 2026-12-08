@@ -15,7 +15,7 @@ about 190 × 132 mm. **Model: 186 × 132 × 68 mm closed.**
 | Base | 1 | blue | quatrefoil drone bay with sunken duct wells, charger bay, hinge tabs, latch ears, cable flap |
 | Lid | 1 | blue | parts compartment with door rails, clamp mounts, latch ears, hinge |
 | CradleRing | 1 | orange | 4-lobe fence around the ducts, 4 locating tabs, pegged to the plateau |
-| ChargerFrame | 1 | orange | bezel filling the charger bay with a 53 × 96 window, 4 bumps, pegged to the floor |
+| ChargerFrame | 1 | orange | bezel filling the charger bay, holding the BETAFPV HexaCharger in a 56.6 × 106.6 window on crush ribs, glued to the floor |
 | PartsCover | 1 | orange | sliding door on dovetail rails, finger pull, engraved "Parts / Tools" |
 | BatteryClamp | 1 | orange | 4 slots between round-nosed leaf springs, for 6.0–6.5 mm packs |
 | Latch | 1 | orange | strap: eye on the lid pin, C-cradle snapping over the base pin, S-curved thumb lever below |
@@ -67,23 +67,22 @@ in the nut.
 
 ## Inserts
 
-All three base inserts and the lid's clamp locate on Ø4 × 1.8 mm pegs dropped
-into Ø4.3 × 2.0 mm blind holes — the clamp into the lid ceiling, the charger
-frame and cradle ring into the base. 2.0 mm deep leaves 1.5 mm behind a 3.5 mm
+The cradle ring and the lid's clamp locate on Ø4 × 1.8 mm pegs dropped into
+Ø4.3 × 2.0 mm blind holes — the clamp into the lid ceiling, the cradle ring
+into the base. The charger frame has no pegs: it is glued flat to the bay
+floor. 2.0 mm deep leaves 1.5 mm behind a 3.5 mm
 shell, and 6.5 mm behind the bay plateau.
 
 | insert | seats on | contact area | pegs |
 |---|---|---|---|
 | BatteryClamp | lid ceiling | 2588 mm² | 2 |
-| ChargerFrame | bay floor | 2377 mm² | 2 |
+| ChargerFrame | bay floor | 2037 mm² | — glued |
 | CradleRing | bay plateau | 1374 mm² | 4, one per waist tab |
 | PartsCover | dovetail rails in the box end walls | — | — slides in |
 | CableDoor | sill groove | 85 mm² | — bead and groove |
 
 The charger frame fills the bay rather than sitting inside it: a frame smaller
-than the bay just leaves the floor showing round it. Its bumps sit on the end
-rails — the side rails are only 4 mm wide and a Ø9 bump there punches through
-the bay wall.
+than the bay just leaves the floor showing round it.
 
 ## Parts door
 
@@ -138,10 +137,34 @@ on its lid pin and the lid is free.
 
 The lever is an ogee: a cubic Bezier with both end tangents vertical, so the
 curvature reverses exactly once, offset by a thickness tapering 2.0 → 1.2 mm
-root to tip. It hangs off the bottom face of the clip, runs the full 25.2 mm
+root to tip. It hangs off the bottom face of the clip, runs the full 27.2 mm
 width of the strap and falls 4.5 mm while swinging 2.25 mm outward. It stays
 inside the strap's own envelope, so the latch sits 15.0 mm proud of the front
 face.
+
+## Charger frame
+
+Holds a BETAFPV HexaCharger (or HexaCharger Pro, same shape). Measured: a
+106 × 56 × 23 mm body on four Ø8.8 legs 2.4 mm tall, one in each corner with
+its edge 3 mm in from both sides. The body rests on four 5 mm corner pads. The
+legs hang in holes through the pads, 2.6 mm clear of the floor. That leaves a
+5 mm air gap under the charger.
+
+| | |
+|---|---|
+| window | 56.6 × 106.6 mm — 0.3 mm clear of the body a side |
+| walls | 30 mm tall, 2 mm above the top of the body |
+| crush ribs | 10 R0.8 half-rounds the full wall height, 3 on each long wall and 2 on each end, reaching 0.25 mm into the body, with a cone on top to lead it in |
+| leg pads | 5 mm tall in each window corner, Ø9.2 hole per leg (0.2 mm a side) |
+| vents | 6 mm channels up the window walls from the gap under the body to the top: 2 on each long wall (1 mm deep), 1 on each end (3 mm deep) |
+| cable notch | 38 mm wide in the front wall, in line with the cable door, down to the pad tops |
+| above | 13 mm between the top of the walls and the lid's battery clamp |
+
+The six battery ports face up, so the lid can't press the charger down. The
+ribs hold it by friction. The window and the leg holes stop it sliding. Press
+it in until it sits on the pads. If it is loose, raise `cf_rib_bite`. If it is
+too tight, lower it. `chg_*` sets the charger size, `cf_h` the wall height and
+`cf_pad_h` the pad height. The frame has no pegs and is glued to the bay floor.
 
 ## Charger cable door
 

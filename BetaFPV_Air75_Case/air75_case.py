@@ -78,12 +78,34 @@ P = dict(
 
     # --- charger frame ----------------------------------------------------
     # Fills the bay, with a window sized to the charger - a frame smaller than
-    # the bay just leaves the floor showing round it.
-    cf_h=5.0,
-    cf_win_x=53.0,            # VIFLY WhoopStor 3 / HexaCharger footprint
-    cf_win_y=96.0,
+    # the bay just leaves the floor showing round it.  Sized for the BETAFPV
+    # HexaCharger (and Pro), measured: a 106 x 56 x 23 mm body on four
+    # 8.8 mm dia legs 2.4 mm tall.  The body rests on four corner pads taller
+    # than the legs, which hang in holes through them, so the charger stands
+    # with an air gap under it.  Vent channels run up the window walls from
+    # that gap to the top.  The window is clear of the body; crush ribs on
+    # its walls bite into it, so the fit does not hang on the print's or the
+    # charger's tolerance.  Nothing can hold it down from above - its six
+    # battery ports face up - so it is the grip of the ribs that keeps it in.
+    # The frame has no pegs; it is glued to the bay floor.
+    chg_x=56.0,               # HexaCharger body
+    chg_y=106.0,
+    chg_z=23.0,
+    chg_leg_h=2.4,
+    chg_leg_d=8.8,
+    chg_leg_in=3.0,           # each leg's edge in from both sides of the body
+    cf_h=30.0,                # wall height above the floor
+    cf_pad_h=5.0,             # the body rests on these; air gap under it
+    cf_pad_rim=2.5,           # pad material round the leg hole
+    cf_leg_clr=0.2,           # leg hole, a side
+    cf_vent_w=6.0,            # vent channels up the window walls
+    cf_vent_side=1.0,         # depth into the 2.2 mm long walls
+    cf_vent_end=3.0,          # depth into the 8.7 mm end walls
+    cf_win_clr=0.3,           # window wall to the body, a side
+    cf_win_r=1.0,             # window corner radius - small, the body is square
+    cf_rib_r=0.8,             # crush ribs: half-rounds standing off the walls
+    cf_rib_bite=0.25,         # how far each rib reaches into the body
     cf_clr=0.5,               # to the bay walls
-    cf_bump=9.0,
 
     # --- back hinge: two M2 bolt pivots -----------------------------------
     # Simpler than a piano hinge - no long rod, just an M2 bolt and nut per
@@ -110,7 +132,7 @@ P = dict(
     hook_mouth_ang=20.0,      # mouth opens inboard, tilted up off horizontal
     hook_top=1.6,             # material kept above the pin centre; strap tension
                               # bears on the LOWER arc, so the rest is dead weight
-    latch_w=26.0,
+    latch_w=28.0,
     latch_t=3.0,
     ear_t=4.5,
     ear_proj=11.0,
@@ -349,6 +371,9 @@ def derive(p):
     d["lid_h"] = p["floor"] + p["lid_d"]
     d["seam"] = d["base_h"]
     d["door_h"] = p["door_h_frac"] * d["base_h"]
+    d["cf_win_x"] = p["chg_x"] + 2 * p["cf_win_clr"]
+    d["cf_win_y"] = p["chg_y"] + 2 * p["cf_win_clr"]
+    assert p["cf_pad_h"] > p["chg_leg_h"], "legs must hang clear in the pads"
     d["cx"] = d["ex_x"] / 2.0
     d["bay_cx"] = p["wall"] + p["bay_x"] / 2.0
     d["bay_cy"] = p["wall"] + p["in_y"] / 2.0
@@ -635,43 +660,67 @@ def _cf_geom(d):
     return (d["col_x0"] + c, d["wall"] + c, w, hy)
 
 
-def charger_frame_pegs(d):
-    px, py, w, hy = _cf_geom(d)
-    end = (hy - d["cf_win_y"]) / 2.0        # depth of the end rails
-    return [(px + w / 2.0, py + end / 2.0),
-            (px + w / 2.0, py + hy - end / 2.0)]
-
-
-def frame_peg_holes(d):
-    return fuse_all([Part.makeCylinder(d["peg_d"] / 2.0 + 0.15, d["peg_depth"],
-                                       Vector(pxx, pyy, d["floor"] - d["peg_depth"]))
-                     for pxx, pyy in charger_frame_pegs(d)])
-
-
 def build_charger_frame(d):
-    """Bezel filling the charger bay, with a window the charger drops into."""
+    """Walled bay insert: the charger stands on four corner pads, its legs
+    dropped into holes through them, held at the sides by crush ribs, with
+    vent channels from the air gap underneath up to the top."""
     px, py, w, hy = _cf_geom(d)
-    z0 = d["floor"]
+    z0, h, ph = d["floor"], d["cf_h"], d["cf_pad_h"]
     # follow the shell's rounded inner corners on the outboard side, straight
     # against the divider
-    rounded = rbox(d["in_x"] - 2 * d["cf_clr"], hy, d["cf_h"],
+    rounded = rbox(d["in_x"] - 2 * d["cf_clr"], hy, h,
                    d["corner_r"] - d["wall"] - d["cf_clr"],
                    d["wall"] + d["cf_clr"], py, z0)
-    frame = rounded.common(box(w, hy + 2.0, d["cf_h"] + 2.0, px, py - 1.0, z0 - 1.0))
+    frame = rounded.common(box(w, hy + 2.0, h + 2.0, px, py - 1.0, z0 - 1.0))
 
     wx, wy = d["cf_win_x"], d["cf_win_y"]
     ox, oy = px + (w - wx) / 2.0, py + (hy - wy) / 2.0
-    frame = frame.cut(rbox(wx, wy, d["cf_h"] + 2.0, 4.0, ox, oy, z0 - 1.0))
-    # bumps go on the end rails - the side rails are only (w - wx)/2 wide and a
-    # bump there punches straight through the bay wall
-    end = (hy - wy) / 2.0
-    for bx in (ox + 10.0, ox + wx - 10.0):
-        for by in (py + end / 2.0, py + hy - end / 2.0):
-            frame = frame.fuse(Part.makeCylinder(d["cf_bump"] / 2.0, 3.0,
-                                                 Vector(bx, by, z0 + d["cf_h"])))
-    for pxx, pyy in charger_frame_pegs(d):       # locating pegs into the floor
-        frame = frame.fuse(Part.makeCylinder(d["peg_d"] / 2.0, d["peg_len"],
-                                             Vector(pxx, pyy, z0 - d["peg_len"])))
+    cx, cy = ox + wx / 2.0, oy + wy / 2.0
+    frame = frame.cut(rbox(wx, wy, h + 2.0, d["cf_win_r"], ox, oy, z0 - 1.0))
+
+    # corner pads the body rests on, each with a through hole for the leg
+    lc = d["cf_win_clr"] + d["chg_leg_in"] + d["chg_leg_d"] / 2.0
+    pad = lc + d["chg_leg_d"] / 2.0 + d["cf_pad_rim"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0 = ox if sx < 0 else ox + wx - pad
+            y0 = oy if sy < 0 else oy + wy - pad
+            frame = frame.fuse(box(pad, pad, ph, x0, y0, z0))
+            frame = frame.cut(Part.makeCylinder(
+                d["chg_leg_d"] / 2.0 + d["cf_leg_clr"], ph + 2.0,
+                Vector(cx + sx * (wx / 2.0 - lc), cy + sy * (wy / 2.0 - lc), z0 - 1.0)))
+
+    # cable notch in the front wall, in line with the cable door, down to the
+    # pad tops so the USB-C lead can leave at any height on the body
+    nx = d["cx"] + d["door_off"] - d["door_w"] / 2.0
+    notch = box(d["door_w"], oy - py + 2.0, h, nx, py - 1.0, z0 + ph)
+
+    # crush ribs: vertical half-rounds proud of the window walls by
+    # cf_win_clr + cf_rib_bite, with a cone on top as a lead-in
+    r = d["cf_rib_r"]
+    reach = d["cf_win_clr"] + d["cf_rib_bite"]
+    ribs = []
+    for yy in (cy - 35.0, cy, cy + 35.0):              # long walls
+        ribs += [(ox + reach - r, yy), (ox + wx - reach + r, yy)]
+    for xx in (cx - 15.0, cx + 15.0):                  # end walls
+        ribs += [(xx, oy + reach - r), (xx, oy + wy - reach + r)]
+    for rx, ry in ribs:
+        lead = 1.2
+        frame = frame.fuse(Part.makeCylinder(r, h - lead, Vector(rx, ry, z0)))
+        frame = frame.fuse(Part.makeCone(r, r - reach, lead,
+                                         Vector(rx, ry, z0 + h - lead)))
+
+    # vent channels: grooves up the window walls between the ribs, from the
+    # floor (the gap under the body) to the top
+    vw, vs, ve = d["cf_vent_w"], d["cf_vent_side"], d["cf_vent_end"]
+    vents = []
+    for yy in (cy - 17.5, cy + 17.5):                  # long walls
+        vents += [box(vs + 1.0, vw, h + 2.0, ox - vs, yy - vw / 2.0, z0 - 1.0),
+                  box(vs + 1.0, vw, h + 2.0, ox + wx - 1.0, yy - vw / 2.0, z0 - 1.0)]
+    for yy0 in (oy - ve, oy + wy - 1.0):               # end walls
+        vents.append(box(vw, ve + 1.0, h + 2.0, cx - vw / 2.0, yy0, z0 - 1.0))
+    frame = frame.cut(fuse_all(vents + [notch]))
+
     return frame.removeSplitter()
 
 
@@ -890,7 +939,6 @@ def build_base(d):
     shell = shell.cut(nut_pockets(d))
     shell = shell.cut(ear_holes(d))
     shell = shell.cut(cradle_peg_holes(d))
-    shell = shell.cut(frame_peg_holes(d))
     shell = shell.cut(door_opening(d))
     return shell.removeSplitter()
 
@@ -989,8 +1037,10 @@ def main():
           % d["well_floor"])
     print("cradle span   %.1f mm over the ducts (drone footprint 100 mm)"
           % (2 * (d["duct_p"] + d["duct_r"] + 1.0 + d["ring_wall"])))
-    print("charger bay   %.1f x %.1f x %.1f mm, bezel window %.0f x %.0f"
-          % (d["col_x"], d["in_y"], d["base_d"], d["cf_win_x"], d["cf_win_y"]))
+    print("charger bay   %.1f x %.1f x %.1f mm, window %.1f x %.1f x %.1f for a"
+          " %.0f x %.0f charger on %.1f mm pads, ribs %.2f mm into it a side"
+          % (d["col_x"], d["in_y"], d["base_d"], d["cf_win_x"], d["cf_win_y"],
+             d["cf_h"], d["chg_x"], d["chg_y"], d["cf_pad_h"], d["cf_rib_bite"]))
     print("parts box     %.1f x %.1f x %.1f behind the sliding door,"
           " %.1f mm travel"
           % (d["pc_x"] - 2 * d["pc_wall"], d["pc_y"] - 2 * d["pc_wall"],
@@ -1004,7 +1054,7 @@ def main():
              d["hook_mouth"], d["latch_lever_drop"]))
     print("              cradle trimmed to %.1f mm above the pin centre" % d["hook_top"])
     print("inserts       %.1f mm dia pegs x %.1f into %.1f deep holes"
-          " (clamp -> lid, frame + cradle -> base)"
+          " (clamp -> lid, cradle -> base; frame glued)"
           % (d["peg_d"], d["peg_len"], d["peg_depth"]))
     print("cable door    %.0f x %.1f mm panel (%.0f%% of the %.1f mm wall),"
           " R%.1f bead in an R%.1f groove"
