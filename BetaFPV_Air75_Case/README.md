@@ -97,7 +97,7 @@ inboard wall is cut down into a sill the door passes over.
 |---|---|
 | travel | 40.6 mm toward the middle of the lid — opens 39.5 of the 42 mm box |
 | dovetail | 1.4 mm at 45°, 1.6 mm of wall left behind it |
-| fit across the rails | door 112.2 mm in a 111.8 mm slot — 0.2 mm a side over nominal, set from a print that rattled at 0.3 mm clearance |
+| fit across the rails | door 112.0 mm in a 111.8 mm slot — 0.1 mm a side over nominal, set from a print that rattled at 0.3 mm clearance |
 | fit at the closed end | 0.3 mm clearance |
 | detent | R1.0 ridge on the sill, 0.6 mm proud, clicking into a groove at shut and at fully open |
 | in between | the ridge drags 0.4 mm on the door's inside face, so it stays where it is left |
@@ -154,12 +154,15 @@ all**. It can only slide up the side grooves, which the closed lid blocks.
 |---|---|
 | panel | 38 × 29.7 mm — 2/3 of the 44.5 mm wall height, measured down from the rim |
 | groove | R1.0 in the wall, run as a cylinder along each edge at mid-wall |
-| bead | R0.8 on the door — 0.2 mm clearance |
+| bead | R0.8 on the door — 0.2 mm clearance front-to-back |
+| fit across the width | door 1 mm wider than nominal: flat 38.6 mm in a 38 mm opening, bead tips 40.2 mm in a 40 mm groove span — 0.3 mm a side into the wall faces, fitted to the print |
 | seating | ~85 mm², the sill bead resting in the bottom of its groove |
 
 It slides in from the rim with no force at all — the beads run in the grooves as
 a track rather than snapping across them. `door_h_frac` sets the height as a
-fraction of the wall, so it tracks if the base depth changes.
+fraction of the wall, so it tracks if the base depth changes. `door_clr_x` sets
+the fit across the width (door only — the opening in the base does not change
+with it).
 
 ## Files
 
@@ -174,7 +177,7 @@ fraction of the wall, so it tracks if the base depth changes.
 ## Verified in CAD
 
 The parts door, at its original 0.3 mm side clearance, has zero interference
-with the lid at both detent positions — it is now deliberately 0.2 mm a side
+with the lid at both detent positions — it is now deliberately 0.1 mm a side
 over the slot, fitted to the print —
 is blocked from lifting out or pushing in at either, and clears the clamp and
 the base when left open. Base and lid: zero interference closed, lid swings clear to 130° about the

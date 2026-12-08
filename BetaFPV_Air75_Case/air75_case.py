@@ -137,10 +137,10 @@ P = dict(
     cover_t=3.0,
     cover_clr=0.3,
     # Across the rails the door is fitted to the print, not to the CAD: at
-    # 0.3 a side it rattled, so it is 1 mm wider overall.  Nominally that is
-    # 0.2 mm a side of interference with the slot - door-only, the lid and
+    # 0.3 a side it rattled, so it is 0.8 mm wider overall.  Nominally that
+    # is 0.1 mm a side of interference with the slot - door-only, the lid and
     # its rails are unchanged.
-    cover_clr_y=-0.2,
+    cover_clr_y=-0.1,
     cover_rail=1.4,           # dovetail undercut; leaves 1.6 mm of a 3 mm wall
     cover_lift=0.2,           # play between the door and the wall it rides over
     cover_det_r=1.0,          # detent ridge on that wall, clicks into the door
@@ -190,6 +190,11 @@ P = dict(
     door_h_frac=2.0 / 3.0,    # of the base wall height, measured down from the rim
     door_groove_r=1.0,        # groove radius in the wall
     door_clr=0.2,             # bead radius = groove radius - clearance
+    # Across its width the door is fitted to the print, not to the CAD: it is
+    # 1 mm wider overall than door_clr gives, nominally 0.3 mm a side into the
+    # flat (bead tips 0.1 mm a side over the groove) - door-only, the opening
+    # in the base is unchanged.
+    door_clr_x=-0.3,
     door_off=50.0,            # right of the latch, where the charger bay is
 
     # --- base/lid register lip --------------------------------------------
@@ -838,7 +843,7 @@ def build_cable_door(d):
     cx, w, h, s, wl, ymid = _door_geom(d)
     clr = d["door_clr"]
     rb = d["door_groove_r"] - clr
-    fw = w - 2 * clr                      # flat body, inside the opening
+    fw = w - 2 * d["door_clr_x"]          # flat body, across the opening
     fh = h - 2 * clr                      # top sits just below the rim
     z0 = s - h                            # body bottom level with the sill
     parts = [box(fw, wl, fh, cx - fw / 2.0, 0.0, z0)]
