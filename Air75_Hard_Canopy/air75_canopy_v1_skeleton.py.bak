@@ -1,0 +1,195 @@
+# -*- coding: utf-8 -*-
+"""Rigid canopy for the BetaFPV Air75 II Champion, fixed 5 deg camera angle.
+
+The stock Air II canopy is a PP strip that bends to set 15-45 deg.  This one
+is a rigid tripod: a lens ring for the C03 camera (10 mm barrel) on three
+blade legs that screw to the left, right and front flight-controller posts
+(25.5 mm whoop pattern, posts 18.03 mm from the centre) with the stock M1.4
+self-tapping screws.  A fourth leg rises from the rear post, bridges over the
+camera PCB to the ring, and carries a slotted upright tube for the VTX whip
+just behind the rear post.
+
+Frame coordinates: X right, Y forward, Z up.  Origin at the centre of the post
+pattern; z = 0 is the plane the canopy feet sit on.
+
+The legs are thin blades standing in vertical planes, so the part prints feet
+down with no supports.
+
+MEASURE marks values BetaFPV does not publish.
+Run inside FreeCAD (Macro -> Execute, or exec from the Python console).
+"""
+
+import math
+import os
+
+import FreeCAD as App
+import Part
+from FreeCAD import Vector
+
+DOC_NAME = "Air75_Hard_Canopy"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+
+P = dict(
+    tilt=5.0,             # camera up-tilt, degrees
+    # --- frame --------------------------------------------------------------
+    post_pitch=25.5,      # adjacent posts (BetaFPV drawing; the FC page says 26 - MEASURE)
+    screw_hole=1.6,       # M1.4 clearance
+    head_clear=2.9,       # screwdriver / screw head channel above each foot
+    foot_d=6.0,
+    foot_t=1.0,
+    # --- camera (C03) ---------------------------------------------------------
+    lens_d=10.0,          # front barrel
+    ring_fit=0.15,        # ring bore = lens_d + ring_fit
+    ring_wall=1.2,
+    ring_len=4.0,
+    lens_y=13.0,          # ring centre, ahead of the pattern centre
+    lens_z=12.0,          # MEASURE: ring centre above the feet; camera PCB bottom is 7 mm lower
+    set_screw=1.2,        # radial hole in the ring top for an M1.4 screw; 0 = none
+    # --- legs -----------------------------------------------------------------
+    leg_t=1.2,            # blade thickness
+    leg_h=2.4,            # blade height
+    tab_t=3.0,            # front tab width
+    # --- rear leg + VTX antenna holder ---------------------------------------
+    cam_top=7.0,          # camera PCB top above the lens axis (C03: 14 mm tall PCB)
+    cam_gap=0.8,          # bridge clearance over the PCB
+    apex_y=-6.5,          # where the rear leg meets the bridge; leaves room to slide the camera in
+    bridge_h=1.6,
+    ant_d=2.0,            # MEASURE: VTX whip over its sleeve
+    ant_fit=0.3,
+    ant_wall=1.0,
+    ant_slot=1.4,         # side slot, lets the 1.13 mm coax in
+    ant_h=8.0,
+    ant_behind=4.2,       # tube centre behind the rear post
+)
+
+
+def blade(F, A, t, h, start=0.0):
+    """Blade in the vertical plane through F and A (bottom-edge points)."""
+    d = A - F
+    hz = Vector(d.x, d.y, 0).normalize()
+    n = Vector(-hz.y, hz.x, 0)
+    up = Vector(0, 0, h)
+    F = F + hz * start          # begin at the edge of the screw channel
+    pts = [F, A, A + up, F + up]
+    pts = [q - n * (t / 2.0) for q in pts]
+    return Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(n * t)
+
+
+def build(p):
+    a = math.radians(p["tilt"])
+    axis = Vector(0, math.cos(a), math.sin(a))
+    C = Vector(0, p["lens_y"], p["lens_z"])
+    r_in = (p["lens_d"] + p["ring_fit"]) / 2.0
+    r_out = r_in + p["ring_wall"]
+    r_mid = r_in + p["ring_wall"] * 0.5
+    L = p["ring_len"]
+    R = p["post_pitch"] / math.sqrt(2)
+    h = p["leg_h"]
+
+    body = Part.makeCylinder(r_out, L, C - axis * (L / 2.0), axis)
+    feet = [Vector(-R, 0, 0), Vector(R, 0, 0), Vector(0, R, 0)]
+    for f in feet:
+        body = body.fuse(Part.makeCylinder(p["foot_d"] / 2.0, p["foot_t"], f))
+
+    # side legs to the ring's upper flanks, front tab to its underside
+    s = math.sin(math.radians(45))
+    for sx in (-1, 1):
+        A = C + Vector(sx * r_mid * s, 0, r_mid * s - h / 2.0)
+        body = body.fuse(blade(Vector(sx * R, 0, 0), A, p["leg_t"], h, p["head_clear"] / 2.0))
+    A = C + Vector(0, 0, -r_mid - h * 0.35)
+    body = body.fuse(blade(Vector(0, R, 0), A, p["tab_t"], h, p["head_clear"] / 2.0))
+
+    # rear leg up and over the camera, flat bridge to a riser on the ring
+    zb = C.z + p["cam_top"] + p["cam_gap"]
+    t2 = p["leg_t"] / 2.0
+    rear = Vector(0, -R, 0)
+    feet.append(rear)
+    body = body.fuse(Part.makeCylinder(p["foot_d"] / 2.0, p["foot_t"], rear))
+    body = body.fuse(blade(rear, Vector(0, p["apex_y"], zb), p["leg_t"], h, p["head_clear"] / 2.0))
+    y_ring = C.y - L / 2.0
+    body = body.fuse(Part.makeBox(2 * t2, y_ring + 1.2 - p["apex_y"] + 0.5, p["bridge_h"],
+                                  Vector(-t2, p["apex_y"] - 0.5, zb)))
+    body = body.fuse(Part.makeBox(2 * t2, 1.2, zb - (C.z + r_mid) + 0.1,
+                                  Vector(-t2, y_ring, C.z + r_mid)))
+
+    # VTX antenna: slotted upright tube on an extension of the rear foot
+    ab = (p["ant_d"] + p["ant_fit"]) / 2.0
+    ao = ab + p["ant_wall"]
+    ac = Vector(0, -R - p["ant_behind"], 0)
+    body = body.fuse(Part.makeCylinder(ao, p["ant_h"], ac))
+    body = body.fuse(Part.makeBox(2 * ao, p["ant_behind"], p["foot_t"], Vector(-ao, ac.y, 0)))
+    body = body.cut(Part.makeCylinder(ab, p["ant_h"], ac + Vector(0, 0, p["foot_t"])))
+    body = body.cut(Part.makeBox(ao + 1, p["ant_slot"], p["ant_h"],
+                                 Vector(0, ac.y - p["ant_slot"] / 2.0, p["foot_t"])))
+
+    # lens bore (extended back so nothing closes it), set screw, screw channels
+    body = body.cut(Part.makeCylinder(r_in, L + 20, C - axis * (L / 2.0 + 16), axis))
+    if p["set_screw"] > 0:
+        up = Vector(0, -math.sin(a), math.cos(a))
+        body = body.cut(Part.makeCylinder(p["set_screw"] / 2.0, r_out, C, up))
+    for f in feet:
+        body = body.cut(Part.makeCylinder(p["screw_hole"] / 2.0, 4, f - Vector(0, 0, 1)))
+        body = body.cut(Part.makeCylinder(p["head_clear"] / 2.0, 30, f + Vector(0, 0, p["foot_t"])))
+    return body.removeSplitter(), dict(C=C, axis=axis, R=R, r_out=r_out, ant=ac)
+
+
+def build_camera(p, info):
+    """Reference C03: 10 mm barrel, 8.5 mm holder, 11 x 14 PCB, 15 mm deep."""
+    cam = Part.makeCylinder(p["lens_d"] / 2.0, 6, Vector(0, -6, 0), Vector(0, 1, 0))
+    cam = cam.fuse(Part.makeBox(8.5, 7, 8.5, Vector(-4.25, -13, -4.25)))
+    cam = cam.fuse(Part.makeBox(11, 2, 14, Vector(-5.5, -15, -7)))
+    cam.rotate(Vector(0, 0, 0), Vector(1, 0, 0), p["tilt"])
+    cam.translate(info["C"] + info["axis"] * (p["ring_len"] / 2.0 + 1.0))
+    return cam
+
+
+def add(doc, name, shape, color, transparency=0):
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = shape
+    if App.GuiUp:
+        o.ViewObject.ShapeColor = color
+        o.ViewObject.Transparency = transparency
+    return o
+
+
+def main():
+    p = P
+    if DOC_NAME in App.listDocuments():
+        App.closeDocument(DOC_NAME)
+    doc = App.newDocument(DOC_NAME)
+    canopy, info = build(p)
+    R = info["R"]
+    c = add(doc, "Canopy", canopy, (0.95, 0.42, 0.11))
+    cam = add(doc, "C03", build_camera(p, info), (0.25, 0.25, 0.28), 30)
+    fc = Part.makeBox(p["post_pitch"], p["post_pitch"], 1.0,
+                      Vector(-p["post_pitch"] / 2.0, -p["post_pitch"] / 2.0, -1.0))
+    fc.rotate(Vector(0, 0, 0), Vector(0, 0, 1), 45)
+    add(doc, "FC", fc, (0.1, 0.4, 0.2), 30)
+    for i, (x, y) in enumerate(((-R, 0), (R, 0), (0, R), (0, -R))):
+        add(doc, "Post%d" % i, Part.makeCylinder(1.5, 4, Vector(x, y, -5)), (0.55, 0.55, 0.55))
+    whip = Part.makeCylinder(p["ant_d"] / 2.0, 30, info["ant"] + Vector(0, 0, p["foot_t"]))
+    add(doc, "VTX_Antenna", whip, (0.25, 0.25, 0.28), 30)
+    doc.recompute()
+
+    s = c.Shape
+    print("Canopy: valid=%s solids=%d vol=%.1f mm3 (PETG %.2f g, PLA %.2f g) bbox=%s" % (
+        s.isValid(), len(s.Solids), s.Volume, s.Volume * 1.27e-3, s.Volume * 1.24e-3, s.BoundBox))
+    print("overlap with camera: %.3f mm3" % s.common(cam.Shape).Volume)
+    print("camera lowest point z=%.2f" % cam.Shape.BoundBox.ZMin)
+
+    doc.saveAs(os.path.join(OUT_DIR, DOC_NAME + ".FCStd"))
+    import MeshPart
+    for sub in ("stl", "step"):
+        os.makedirs(os.path.join(OUT_DIR, sub), exist_ok=True)
+    MeshPart.meshFromShape(Shape=s, LinearDeflection=0.01, AngularDeflection=0.1,
+                           Relative=False).write(os.path.join(OUT_DIR, "stl", "Canopy.stl"))
+    s.exportStep(os.path.join(OUT_DIR, "step", "Canopy.step"))
+    if App.GuiUp:
+        import FreeCADGui as Gui
+        Gui.activeDocument().activeView().viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+    return doc
+
+
+if __name__ == "__main__" or "__file__" in dir():
+    main()
