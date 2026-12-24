@@ -8,9 +8,13 @@ numbers), drawn from primitives so the camera tilt is a parameter:
   * camera cage: lens tube (C03, 10 mm barrel) - four straps - PCB frame;
   * two blade arms from the left/right posts to the frame sides, a stem from
     the front post to the underside of the cage;
-  * a split ring behind the top of the PCB frame for the BetaFPV 5.8G U.FL
-    dipole (listed as 50 mm long, 4.9 mm diameter), braced by a thin arc
-    down to the rear post;
+  * a thin arc from the rear post to a small block on top of the PCB frame,
+    clearing the camera PCB that sticks out behind the frame;
+  * in the middle of that arc a split ring for the BetaFPV 5.8G U.FL dipole
+    (listed as 50 mm long, 4.9 mm diameter), leaning back by `ant_tilt` from
+    the vertical.  The antenna goes through the arc: the ring carries the
+    arc round the bore.  The ring's underside rises forward at 45 deg from
+    the arc, so it prints unsupported;
   * at every post a half collar round the screw head with a fin along each
     bar, so the arm / stem / arc roots are not a single thin edge.
 
@@ -74,18 +78,22 @@ P = dict(
     joint_half_angle=75,  # collar spans +-this about the inward direction
     fin_len=6.5,          # fin end, measured from the post along the bar
     fin_t=1.2,
-    # --- arc from the antenna ring down to the rear post ------------------------------
+    # --- arc from the rear post to the top of the frame --------------------------------
     arc_w=2.6,            # across (X)
     arc_t=2.0,            # in the arc plane
     arc_bow=15.0,         # degrees between chord and end tangents; larger = more bowed
+    arc_in=0.6,           # arc end (centre line): this far into the frame from its rear face
+    arc_rise=1.6,         # and this far above the frame top, so the arc clears the camera PCB
+    tower_hw=2.2,         # block on the frame top that takes the arc end: half width
     # --- VTX antenna: BetaFPV 5.8G U.FL dipole -------------------------------------
     ant_d=4.9,            # listed body diameter - MEASURE which part of the antenna it is
     ant_fit=0.1,          # ring bore = ant_d + ant_fit; the slit lets it spring
     ant_wall=0.8,
-    ant_slit=1.2,         # on the right side (the rear carries the arc)
-    ant_gap=1.3,          # antenna body behind the frame's rear face (camera PCB sticks out ~0.9)
-    ant_h=7.5,            # ring height at the frame; the far side is cut at 45 deg (prints unsupported)
-    tower_hw=2.2,         # block on the frame top that carries the ring
+    ant_slit=1.2,         # on the right side (front and rear carry the arc)
+    ant_tilt=30.0,        # antenna leans back by this from the vertical (drone frame), degrees
+    ant_h=6.0,            # ring length along its axis; the lower part is cut at 45 deg (prints unsupported)
+    ant_up=1.0,           # ring middle: this far up the axis from the middle of the arc
+    ant_seat=1.0,         # reference antenna: its rigid end this far below the ring
     # --- reference camera ---------------------------------------------------------------
     lens_d=10.0,
 )
@@ -147,27 +155,33 @@ def build_cage(p):
     return frame.fuse(straps).fuse(lens).fuse(flange)
 
 
-def build_antenna(p):
-    """Split ring behind the top of the frame, on a small block."""
+def ant_place(shape, p, m):
+    """Antenna coordinates (axis = Z, +Y forward, origin at m, the middle of
+    the arc) -> drone coordinates."""
+    s = shape.copy()
+    s.rotate(Vector(0, 0, 0), Vector(1, 0, 0), p["ant_tilt"])
+    s.translate(m)
+    return s
+
+
+def build_antenna(p, m, slope):
+    """Split ring on the arc, leaning back; drone coordinates.  m is the
+    middle of the arc, slope the arc's direction there (radians)."""
     ri = (p["ant_d"] + p["ant_fit"]) / 2.0
     ro = ri + p["ant_wall"]
-    f0, up, wl = p["frame_f0"], p["frame_up"], p["frame_wall"]
-    fc = f0 - p["ant_gap"] - ri                   # ring centre, behind the frame
-    w0 = up - wl                                  # underside of the frame's top wall
-    h = p["ant_h"]
-    th = p["tower_hw"]
-    tower = box(-th, th, fc + ri * 0.6, p["frame_f1"], w0, w0 + h)
-    ring = Part.makeCylinder(ro, h, Vector(0, fc, w0))
-    part = tower.fuse(ring)
-    # 45 deg underside rising to the rear, starting where the block meets the ring
-    y_top = fc + ri * 0.6
-    wedge = [Vector(0, y_top, w0 - 0.01), Vector(0, fc - ro - 1, w0 - 0.01),
-             Vector(0, fc - ro - 1, w0 + (y_top - (fc - ro - 1)))]
-    wedge = [v + Vector(-ro - 1, 0, 0) for v in wedge]
-    part = part.cut(Part.Face(Part.makePolygon(wedge + [wedge[0]])).extrude(Vector(2 * ro + 2, 0, 0)))
-    part = part.cut(Part.makeCylinder(ri, h + 2, Vector(0, fc, w0 - 1)))
-    part = part.cut(box(0, ro + 1, fc - p["ant_slit"] / 2.0, fc + p["ant_slit"] / 2.0, w0 - 1, w0 + h + 1))
-    return part, (fc, w0, h)
+    s0, s1 = p["ant_up"] - p["ant_h"] / 2.0, p["ant_up"] + p["ant_h"] / 2.0
+    ring = ant_place(Part.makeCylinder(ro, s1 - s0, Vector(0, 0, s0)), p, m)
+    # underside: 45 deg, rising forward from where the arc enters the rear wall
+    sp = max(s0, -ro * math.tan(slope - math.radians(p["ant_tilt"])))
+    v = ant_place(Part.Vertex(Vector(0, -ro, sp)), p, m).Point
+    tri = [Vector(-ro - 1, v.y - 20, v.z - 20), Vector(-ro - 1, v.y + 20, v.z + 20), Vector(-ro - 1, v.y + 20, v.z - 20)]
+    ring = ring.cut(Part.Face(Part.makePolygon(tri + [tri[0]])).extrude(Vector(2 * ro + 2, 0, 0)))
+    ring = ring.cut(ant_place(box(0, ro + 1, -p["ant_slit"] / 2.0, p["ant_slit"] / 2.0, s0 - 1, s1 + 1), p, m))
+    return ring, dict(ri=ri, ro=ro, s0=s0, s1=s1, m=m)
+
+
+def ant_bore(p, info):
+    return ant_place(Part.makeCylinder(info["ri"], info["s1"] - info["s0"] + 12, Vector(0, 0, info["s0"] - 6)), p, info["m"])
 
 
 def build_joint(p, q, others):
@@ -190,8 +204,9 @@ def build_joint(p, q, others):
 
 
 def build_arc(p, A, B):
-    """Circular arc strut in the YZ plane from A (rear post) to B (antenna
-    ring), bowed to the rear; polygonal profile, extruded across X."""
+    """Circular arc strut in the YZ plane from A (rear post) to B (frame
+    top), bowed to the rear; polygonal profile, extruded across X.
+    Returns the strut, its middle point and its direction there (radians)."""
     dy, dz = B.y - A.y, B.z - A.z
     L = math.hypot(dy, dz)
     dl = math.radians(p["arc_bow"])
@@ -204,7 +219,9 @@ def build_arc(p, A, B):
     angs = [phi + math.pi / 2 - 2 * dl * i / n for i in range(n + 1)]
     pts = [Vector(-w / 2, cy + (r + t) * math.cos(a), cz + (r + t) * math.sin(a)) for a in angs]
     pts += [Vector(-w / 2, cy + (r - t) * math.cos(a), cz + (r - t) * math.sin(a)) for a in reversed(angs)]
-    return Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(Vector(w, 0, 0))
+    am = phi + math.pi / 2 - dl
+    mid = Vector(0, cy + r * math.cos(am), cz + r * math.sin(am))
+    return Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(Vector(w, 0, 0)), mid, phi - dl
 
 
 def build(p):
@@ -225,8 +242,10 @@ def build(p):
         base = bar if base is None else base.fuse(bar)
 
     cage = build_cage(p)
-    ant, ant_info = build_antenna(p)
-    body = base.fuse(to_drone(cage.fuse(ant), p))
+    # block on the frame top for the arc end
+    f0, up, th = p["frame_f0"], p["frame_up"], p["tower_hw"]
+    cage = cage.fuse(box(-th, th, f0, p["frame_f1"], up - p["frame_wall"], up + p["arc_rise"] + p["arc_t"] * 0.65))
+    body = base.fuse(to_drone(cage, p))
 
     # arms: left / right pad to the frame side walls
     x_att = p["frame_hw"] - 0.5
@@ -247,16 +266,17 @@ def build(p):
     # joints: left, right, front (arms / stem) and rear (arc)
     for q in posts:
         body = body.fuse(build_joint(p, q, [o for o in posts if abs(o.dot(q)) < 1e-6]))
-    # arc from the rear post to the rear of the antenna ring
-    fc, w0, h = ant_info
-    ri_a = (p["ant_d"] + p["ant_fit"]) / 2.0
+    # arc from the rear post to the block on the frame top, the antenna ring in its middle
     A = Vector(0, -R + p["joint_ri"] + p["arc_t"] / 2.0, 0)   # inner face on the collar bore
-    B = pt_drone(p, 0, fc - ri_a - 0.4, w0 + h - 1.5)
-    body = body.fuse(build_arc(p, A, B).cut(box(-5, 5, -R - 5, 0, -5, 0)))   # square off the foot at z = 0
+    B = pt_drone(p, 0, f0 + p["arc_in"], up + p["arc_rise"])
+    arc, mid, slope = build_arc(p, A, B)
+    arc = arc.cut(box(-5, 5, -R - 5, 0, -5, 0))               # square off the foot at z = 0
+    ant, ai = build_antenna(p, mid, slope)
+    body = body.fuse(arc).fuse(ant)
 
     # re-open the bores the blades may have closed, then the screw holes
     a = math.radians(p["tilt"])
-    body = body.cut(Part.makeCylinder(ri_a, h + 2, pt_drone(p, 0, fc, w0 - 1), Vector(0, -math.sin(a), math.cos(a))))
+    body = body.cut(ant_bore(p, ai))
     axis = Vector(0, math.cos(a), math.sin(a))
     c = Vector(*p["cam_at"])
     body = body.cut(Part.makeCylinder(p["pocket_d"] / 2.0, p["lens_f0"] - p["frame_f0"] + 0.5,
@@ -264,7 +284,7 @@ def build(p):
     body = body.cut(Part.makeCylinder(p["lens_bore"] / 2.0, 12, c + axis * (p["lens_f0"] - 1), axis))
     for q in posts:
         body = body.cut(Part.makeCylinder(p["screw_hole"] / 2.0, bt + 2, q - Vector(0, 0, 1)))
-    return body.removeSplitter(), dict(posts=posts, ant=ant_info)
+    return body.removeSplitter(), dict(posts=posts, ant=ai, arc=arc)
 
 
 def build_camera(p):
@@ -278,9 +298,8 @@ def build_camera(p):
 
 
 def build_antenna_ref(p, info):
-    fc, w0, h = info
-    ant = Part.makeCylinder(p["ant_d"] / 2.0, 50, Vector(0, fc, w0 - 6))
-    return to_drone(ant, p)
+    """Reference antenna, 50 mm."""
+    return ant_place(Part.makeCylinder(p["ant_d"] / 2.0, 50, Vector(0, 0, info["s0"] - p["ant_seat"])), p, info["m"])
 
 
 def main():
@@ -302,6 +321,8 @@ def main():
         body.common(cam).Volume, cam.BoundBox.ZMin, p["base_t"]))
     print("antenna vs canopy: %.3f mm3; antenna vs camera: %.3f mm3; antenna top z=%.1f" % (
         body.common(ant).Volume, ant.common(cam).Volume, ant.BoundBox.ZMax))
+    print("arc to camera: %.2f mm; antenna to camera: %.2f mm; antenna lowest z=%.2f; ring middle %s" % (
+        info["arc"].distToShape(cam)[0], ant.distToShape(cam)[0], ant.BoundBox.ZMin, info["ant"]["m"]))
     print("driver columns: %s" % [round(body.common(Part.makeCylinder(p["head_r"], 40, q + Vector(0, 0, p["base_t"]))).Volume, 3)
                                   for q in info["posts"]])
     tag = "%gdeg" % p["tilt"]
