@@ -43,10 +43,10 @@ P = dict(
     lens_d=14.0,
     lens_len=5.0,
     # --- tail: frame interface ---------------------------------------------
-    so_cc=50.0,           # MEASURE: rear standoffs, centre to centre
-    so_d=5.8,             # MEASURE: standoff across corners (hex) or diameter (round)
+    so_cc=34.1,           # measured: 39.2 outside / 29.0 inside the rear standoffs
+    so_d=5.1,             # measured: (39.2 - 29.0) / 2, round standoff
     so_h=20.0,            # rear standoff length
-    so_fit=0.1,           # bore = so_d + so_fit
+    so_fit=0.2,           # bore = so_d + so_fit
     collar_wall=2.4,
     h_clear=0.4,          # tail is this much shorter than the standoffs
     wall_t=3.0,           # cross wall behind the standoffs
