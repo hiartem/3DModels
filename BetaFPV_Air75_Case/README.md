@@ -189,13 +189,89 @@ with it).
 
 ## Files
 
-- `air75_case.py` — the model. Edit `P` at the top, run in FreeCAD, everything
-  below is regenerated and re-exported.
-- `BetaFPV_Air75_Case.FCStd`, one `.step` and one `.stl` per part
-  (STLs already in print orientation).
+- `BetaFPV_Air75_Case.FCStd` — the model, edited directly in FreeCAD; no
+  script builds it.
+- One `.step` (model position) and one `.stl` (print orientation) per part.
 - `air75_case_v1_screwbox.py.bak`, `air75_case_v2_clamshell.py.bak`,
-  `air75_case_v3_guess.py.bak` — earlier versions, the last being the
-  pre-photo interpretation.
+  `air75_case_v3_guess.py.bak` — earlier script versions, the last being the
+  pre-photo interpretation. They are history only.
+
+## Document layout
+
+| Object | What it is |
+|---|---|
+| `Params` | spreadsheet with every dimension; change a value in column B and recompute. The last block, "Derived", is formulas — do not type over it |
+| `Base` | BaseShell, BottomChamfer, BaseCavity, Divider, Plateau, Lip, LipChamfer, latch ears, DuctWells, hinge necks and lugs, BaseBoltHoles, NutPockets, BasePinHole, PegHoles, DoorOpening and its two grooves |
+| `Lid` | LidShell, TopFillet, LidCavity, PartsBox, RailArms, DoorSlot, DoorSlotDovetail, DetentRidge, latch ears, LidPinHole, ClampPegHoles, hinge necks and lugs, LidBoltHoles, LipClearance |
+| `CradleRing` | Ring, Tabs, RingPegs |
+| `ChargerFrame` | Frame, LegPads, CrushRibs, RibLeadIn, Vents, CableNotch |
+| `PartsCover` | DoorPlate, Dovetail, FingerPull, DetentGrooves, Engraving (pocket of the `EngravingText` ShapeString) |
+| `BatteryClamp` | ClampPlate, Blade, Blades (MultiTransform: SlotWalls x Slots x BladeRows), ClampPegs |
+| `Latch` | Strap, Eye, HookArm, Cradle, Mouth, Bore, TopTrim, EyeHole, Lever |
+| `CableDoor` | Panel, SideBeads, SillBead |
+
+All eight bodies are PartDesign bodies modelled in place, case closed: x along
+the long side, y from the front (latch, y = 0) to the back (hinge), z up from
+the underside of the base; the seam is at `seam`.
+
+Every sketch is fully constrained and its dimensions are bound to `Params` by
+expressions. Small fixed numbers (the 10 mm ring tab width, the rib and vent
+positions in the charger frame, the finger pull) sit inside the expression of
+the sketch dimension: open the sketch and double-click the dimension.
+
+## Editing
+
+- Resize or move something: change its value in `Params`. The notes in
+  column C say what each one does; MEASURE marks a value to check on the real
+  thing.
+- Change a shape: open the sketch under the feature.
+- Add an opening or a boss: select a face of the body, new sketch, Pocket or
+  Pad. Add it after the last feature of the body.
+- Engraved text: `engrave` and `engrave_h` in `Params`. The font is the
+  `FontFile` property of `EngravingText`
+  (`/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf`, the path inside the FreeCAD
+  flatpak); if the text shows an error on another machine, point it at a font
+  that exists there.
+- Slot count of the battery clamp: `bc_n`. `bc_blade_n` must stay 2 or more.
+- A dimension keeps the sign it has now: `pivot_y` must stay negative, and
+  `cover_clr_y` / `door_clr_x` may be negative only because they are used in
+  sums.
+- BottomChamfer, LipChamfer, TopFillet and Dovetail are attached to edges.
+  After a change that removes those edges (for example `corner_r` = 0) the
+  feature turns red: edit it and pick the edges again.
+- The thumb lever is two cubic curves in `LeverSketch`. Their handle lengths
+  are `lever_a` times a fixed factor (1.065 / 0.814 outer, 0.96 / 1.16
+  inner), fitted so the outline stays within 0.03 mm of the old tapered
+  offset at the current sizes. After a large change to the lever, look at the
+  sketch and adjust the factors by eye.
+
+## Not checked automatically
+
+The old script checked or printed a few things on every run. Now, after a
+change, look at them yourself:
+
+- `cf_pad_h` must be larger than `chg_leg_h`, or the charger's legs reach the
+  floor.
+- No feature may be in an error state (red in the tree). The script used to
+  stop if the door's dovetail chamfer failed, and it silently skipped any
+  other chamfer or fillet that failed.
+- Each body must be one solid (Part > Check geometry).
+- The summary the script printed (closed size, door travel, bore and mouth of
+  the latch, hinge stack) is in the "Derived" block of `Params`.
+- Fits between parts: show the bodies together and look, or make a boolean
+  Common of two bodies. As modelled: Base / Lid 0, every insert against its
+  shell 0, CableDoor in the Base 32.5 mm3 and PartsCover in the Lid 25.8 mm3
+  (both intended, see `door_clr_x` and `cover_clr_y`).
+
+## Exporting
+
+STEP: select the body, File > Export, STEP; the parts stay in model position.
+
+STL: select the body, File > Export, STL, then turn it in the slicer: Lid,
+PartsCover and BatteryClamp upside down (180 deg about x), Latch and CableDoor
+on their side (-90 deg about x, so the strap profile and the door's outer
+face lie on the bed), Base, CradleRing and ChargerFrame as they are. The
+exported files in this folder are already turned and moved to the origin.
 
 ## Verified in CAD
 
@@ -229,6 +305,13 @@ The photos do not resolve wall thickness or the exact section heights, so the
 3.5 mm walls and the 39.5 / 23.5 mm base/lid split are inferred — the front-view
 measurement put the two halves at roughly 25 mm of front face each, which the
 height here follows only loosely because it is driven by `drone_h` instead.
+Three things the old script described were never in its output, and are not
+in this model either: the R1 curl at the battery clamp's blade roots
+(`bc_root_r`), a chamfer under the lid's hinge necks, and a blend at the outer
+waists of the cradle ring — in each case the script's fillet or chamfer failed
+and was skipped silently. The base lip (`Lip`) stands 0.35 mm inside the wall
+and starts at the seam, so it is joined to the base only where it crosses the
+top of the divider; that is how the script built it and it is kept as it was.
 The two fin combs the real case carries in the lid are not modelled — dropped
 as not useful, leaving that area of the lid free. Two variant-only accessories
 in the listing (a folding stand arm and a phone cradle for the right bay) are

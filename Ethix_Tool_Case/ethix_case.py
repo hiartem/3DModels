@@ -24,7 +24,9 @@ import FreeCAD as App
 import Part
 from FreeCAD import Vector, Rotation, Placement
 
-DOC_NAME = "Ethix_Tool_Case"
+# Fallback for dimension changes that break the fillets of the native model
+# (Ethix_Tool_Case.FCStd). Saves its own document so that one is not overwritten.
+DOC_NAME = "Ethix_Tool_Case_script"
 OUT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 
 P = dict(

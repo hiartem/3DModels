@@ -39,19 +39,76 @@ side 74 mm tip to tip (`grip_half` + `bit_len` = 37). Still from the photo:
 where the knurled grip ends and the bare bit begins (`grip_half` = 20.5), and
 the bit shank diameter (`bit_d` = 3.2). The grip clips sit at 11.5 to 19.5
 from the hub, so the grip must be at least 19.5 long; if it is shorter, lower
-`grip_half` and the clips follow. Type the numbers into `P` in
-`ethix_case.py` and rerun; the openings, clip heights, screw positions and
+`grip_half` and the clips follow. Type the numbers into the `Params`
+spreadsheet and recompute; the openings, clip heights, screw positions and
 channel length are all derived.
+
+## Document layout
+
+The model is `Ethix_Tool_Case.FCStd`, edited directly in FreeCAD; no script
+builds it. `ethix_case.py` is kept as a fallback, see below.
+
+| Object | What it is |
+|---|---|
+| `Params` | spreadsheet with every dimension; change a value in column B and recompute. The lower block is derived by formulas, including `strain_pct` (clip strain at full snap) and `height` |
+| `Holder` | PartDesign body, the printed part: PlateSocketArm, PlateBitArm, PlateCorners, SocketClips, GripClips, SocketBore, GripBore, RoundSaddleMouths, RoundClipCorners, BitCover, BitChannel, BitCoverMirror, Screws, then the remaining `Round...` fillets |
+| `Tool` | the prop tool from cylinders bound to `Params`, for checking the fit; not printed |
+
+Every sketch is fully constrained and its dimensions are bound to `Params`
+by expressions. Frame: hub centre at x = y = 0, socket arms along X, bit arms
+along Y, z = 0 is the underside of the plate. The bit cover and its channel
+are modelled on the +Y arm and mirrored to the other.
 
 ## Rounding
 
-The kernel will not fillet the fused body in one go, so the script rounds in
-stages after fusion: plate outline, saddle mouths, vertical corners, wall
-tops, underside, countersinks and finally the concave feet where walls meet
-the plate. Each stage is re-picked from the current shape, split into convex
-and concave edges if it fails, and retried at 0.4 and 0.3 mm before being
-reported as skipped. The only edges left sharp are the two where each
-countersink meets its screw hole, where the screw head seats.
+The kernel will not fillet the fused body in one go, so the rounding is a
+chain of Fillet features, in this order: saddle mouths and clip corners
+(right after the bores), then plate top edge, cover corners (convex, then
+concave), wall tops, underside, countersinks and finally the concave feet
+where walls meet the plate. All use `round_r` except `RoundWallTops`, which
+the kernel only accepts at `round_r * 0.8` (0.4 mm). The only edges left
+sharp are the two where each countersink meets its screw hole, where the
+screw head seats.
 
-Rebuild headless with `freecadcmd ethix_case.py` from this folder, or run it
-as a macro inside FreeCAD.
+A fillet keeps a list of edges, so it is the part of the tree that breaks
+when a change moves edges around. If a `Round...` feature shows an error
+after a recompute, the body stays at its last good shape: open that fillet,
+re-select its edges (the name says which), or lower its radius. Known cases:
+
+- the bit cover is 9 mm wide on a plate end with 10.5 mm of straight edge;
+  anything that closes this gap (`grip_d` 9, `cover_wall` 2, `bit_d` 4,
+  `cover_clear` 2, `plate_r` 3) breaks `RoundUnderside` or
+  `RoundPlateTopEdge`;
+- `round_r` 0.4 is refused by `RoundWallFeet`;
+- large changes of several values at once can lose the edges of
+  `RoundSaddleMouths`; change values one at a time.
+
+## Fallback script
+
+`ethix_case.py` is the old generator. Use it when a dimension change breaks
+the `Round...` fillets and re-picking edges is not worth it: type the numbers
+into `P` at the top of the script (same names as `Params`, except `clear` for
+`arm_clear`; the values that are separate cells in `Params`, such as
+`socket_d`, are plain numbers in the script) and run it as a macro in
+FreeCAD. It re-picks the fillet edges on every run, overwrites `Holder.stl`
+and `Holder.step`, and saves a static, non-editable model as
+`Ethix_Tool_Case_script.FCStd`. It does not touch `Ethix_Tool_Case.FCStd`,
+so `Params` there will no longer agree with the exports until you type the
+same values in.
+
+## Not checked automatically
+
+The old build script did these on every run; they are now up to you:
+
+- holder / tool interference must be 0: show `Tool` and look, or make a
+  boolean Common of `Holder` with the tool parts;
+- every fillet stage applied: no `Round...` feature in an error state;
+- clip strain: read `strain_pct` in `Params` (PLA ok below about 1.5,
+  PETG below about 3).
+
+## Export
+
+`Holder.stl` and `Holder.step` are the body as modelled, flat on the bed,
+moved so its corner is at the origin. To re-export after a change: select
+`Holder`, File > Export. The export is then centred on the hub instead;
+the slicer does not care.

@@ -1,3 +1,4 @@
 *.FCBak
+*.bak
 *.FCStd1
 __pycache__/

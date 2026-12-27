@@ -23,7 +23,7 @@ D-shaped through hole, and the stock camera sits on two silicone bushings
 Flipping a bushing puts the 1.5 or the 2.0 mm key into the head, which is how
 the frame takes 20 or 19 mm cameras. From that: **the heads' inner faces are
 26 mm apart, and a 19 mm camera sits 3.5 mm off each head.** The key outline,
-the flange and the hole positions in `ratel_mount.py` are lifted straight from
+the flange and the hole positions in the model are lifted straight from
 SpeedyBee's STL; orientation (flat side of the D forward, big lobe up and
 back, holes at the front) was checked against a side photo of the frame.
 
@@ -44,7 +44,7 @@ bushings. The plate stays clear of the camera and of the head's D hole in the
 model (zero overlap, key touching the hole), with a Ø2.3 clearance hole.
 
 Default tilt is 25°, pivot on the stock "high" hole (camera axis at the D
-centroid). `pivot="low"` uses the other stock hole, 3 mm down.
+centroid). `pivot_z` = -3 uses the other stock hole ("low"), 3 mm down.
 
 ## Check before printing
 
@@ -62,10 +62,43 @@ centroid). `pivot="low"` uses the other stock hole, 3 mm down.
 
 ## Change it
 
-All numbers are in `P` at the top of `ratel_mount.py`. Change `tilt`, `pivot`,
-`slot_clear`, `boss_clear`, run the script in FreeCAD (Macro → Macros… →
-Execute, or `exec` from the Python console, not `freecadcmd`, so the view
-state is saved) and it rebuilds the document and rewrites `stl/` and `step/`.
+The model is `Mario5_RatelPro_Mount.FCStd`, edited directly in FreeCAD; no
+script builds it.
+
+| Object | What it is |
+|---|---|
+| `Params` | spreadsheet with every dimension; change a value in column B and recompute |
+| `MountL` | PartDesign body, modelled in place on the left head: KeyOutline (sketch), KeyBoss, KeyLeadIn (chamfer), Flange, Plate, CameraSlot, ScrewHole |
+| `MountR` | Part mirror of `MountL` across the YZ plane; follows it, nothing to edit |
+| `RatelPro` | block model of the camera (body + lens), sits on the pivot and carries the tilt; not printed |
+| `HeadL`, `HeadR` | schematic head with the D hole (body + its mirror); not printed |
+
+- `tilt`, `pivot_y` / `pivot_z`, `slot_clear`, `boss_clear` and the rest are
+  in `Params`. Every sketch is fully constrained and bound to `Params` by
+  expressions.
+- The tilt is not a dimension inside a sketch: `PlateSketch` and
+  `CameraSlotSketch` have their origin on the pivot hole and are turned by
+  `tilt` through their Attachment Offset. Inside them the camera is level.
+- `KeyOutline` is the 40-point D outline from SpeedyBee's STL, each point
+  pinned by two plain dimensions. `KeyBossProfile` and `FlangeProfile` are
+  shape binders of that sketch with a 2D offset (`-boss_clear`,
+  `flange_offset`); the pads use them. `HeadL` takes the same outline for
+  its hole.
+- `boss_clear` below 0.001 is taken as 0.001, and `boss_chamfer` must stay
+  above 0: the lead-in chamfer fails otherwise.
+- To change the shape of the plate, edit `PlateSketch`; for a new feature,
+  sketch on a face of `MountL` and Pad / Pocket. `MountR` updates itself.
+
+Not checked automatically (the old build script did not check it either; it
+was checked once by hand, again after the conversion: 0 mm³ overlap): after a
+change the mounts must not cut into `RatelPro` or the heads. Show them and
+look, or use Part > Boolean > Common. The camera's own M2 side holes are not
+drawn on `RatelPro`; the pivot is its origin.
+
+To re-export: select `MountL` or `MountR`, File > Export, STL or STEP. The
+export is in the assembled position; the committed STL files are laid on the
+rails (camera face down), so use the slicer's "place on face" on the rail
+side.
 
 ## Print
 
@@ -76,7 +109,7 @@ supports. 0.2 mm layers, 4 walls, 100 % infill (the part is 1.4 cm³).
 - **PETG / ASA / nylon**: rigid, best for holding the angle; use `boss_clear`
   0.10 (default).
 - **TPU 95A**: crash compliance like the stock silicone; set `boss_clear` to
-  0.0 and consider `slot_clear` 0.2.
+  0 and consider `slot_clear` 0.2.
 
 The one bed-side dimension that matters is the slot width between the rails:
 if elephant's foot narrows it, raise `slot_clear` or enable elephant's foot
@@ -84,8 +117,7 @@ compensation.
 
 ## Files
 
-- `ratel_mount.py` — parametric build script
-- `Mario5_RatelPro_Mount.FCStd` — MountR, MountL (blue), RatelPro, HeadR, HeadL (grey, reference)
+- `Mario5_RatelPro_Mount.FCStd` — Params, MountL, MountR, and the reference RatelPro, HeadL, HeadR
 - `stl/MountR.stl`, `stl/MountL.stl` — print orientation
 - `step/MountR.step`, `step/MountL.step` — assembled position (X right, Y forward, Z up, origin at the D centroid)
 
