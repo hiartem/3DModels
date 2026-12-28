@@ -50,7 +50,10 @@ hole at the origin) and the body is moved to a schematic place at the nose by
   edge of the top carbon plate.
 - The arm is fixed at 45 deg: it prints without support, and the profile
   sketches, `SmaPlane` and the `VTX_Antenna` reference all rely on it.
-- `VtxRelief` thins the collars where the VTX sits between them.
+- `VtxRelief` thins the collars where the VTX sits between them (1.5 mm wall
+  beside the hex bore). `vtx_clear` trades that wall against room beside the
+  VTX. In `SmaMount` it stops `vtx_top_clear` above the VTX; from there up the
+  collars are full thickness (2.4 mm).
 - After a change both bodies must still be one solid each.
 - The sleeve corner radius is `sleeve_r` = the smaller of `sleeve_r_max` and
   what the side wall allows.
