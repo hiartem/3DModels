@@ -24,10 +24,12 @@ Z towards the handle.
 
 ## Editing notes
 
-- Too loose / too tight: change `rib_h` (default 1.2; 0.3 of it is taken up by
-  `hair_gap`, so the ribs press 0.9 mm into the bristles per side).
-- Bristles catch on the rim: raise `hair_gap`.
-- The rim is `out_w` x `out_t` = 34.6 x 19.15 mm. The handle was not measured;
+- `cav_t` (18 mm) is the inside length of the short walls. It is set directly
+  and does not follow `hair_t`; `hair_gap` only affects the width.
+- Too loose / too tight: change `rib_h` (default 2.2). The ribs press
+  `rib_h - (cav_t - hair_t) / 2` = 0.9 mm into the bristles per side, so change
+  `rib_h` together with `cav_t`.
+- The rim is `out_w` x `out_t` = 34.6 x 21.2 mm. The handle was not measured;
   if it is smaller than that, the rim overhangs it slightly.
 
 ## Printing
