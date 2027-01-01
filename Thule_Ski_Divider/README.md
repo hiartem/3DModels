@@ -14,21 +14,20 @@ the blocks together; it is pressed in from the side, not threaded through.
 The idea follows [Thule Ski Carrier add-on](https://www.printables.com/model/835744-thule-ski-carrier-add-on)
 by Whitewater; the geometry is our own.
 
-## Measure first
+## Dimensions
 
-**The bar dimensions are estimated from the product photo, not measured**.
-Type the real values into column B of the
-`Params` spreadsheet (highlighted rows):
+The bar was measured on 2027-01-01.
 
-| | Parameter | Now, mm | What it is |
-|---|---|---|---|
-| A | `bar_w` | 24 | width of the bar head above the slots, outside |
-| B | `bar_lip` | 10.5 | top of the bar (including any raised strips) to the upper edge of the slot |
-| C | `bar_slot` | 7 | height of the slot opening |
-| D | `bar_depth` | 5.5 | slot depth from the outside of the bar |
-| | `rope_d` | 3 | elastic cord diameter (given, not an estimate) |
-| | `lift` | 8 | how far the skis sit above the bar; the cord sits beside the bar, so this can go down to about 3 |
-| | `ski_t` | 31 | tallest ski (or pair) the hook must take (given) |
+| Parameter | mm | What it is |
+|---|---|---|
+| `bar_w` | 31.71 | width of the bar head above the slots, outside |
+| `bar_lip` | 18.82 | flat top of the bar, without the strips, to the upper edge of the slot |
+| `bar_slot` | 7.83 | height of the slot opening |
+| `bar_depth` | 8.55 | slot depth from the outside of the bar; the hooks reach in 7.55 |
+| `strip_span`, `strip_w`, `strip_h` | 19.8, 3.75, 2.63 | the two raised strips on top: outer edge to outer edge, width, height |
+| `rope_d` | 3 | elastic cord diameter |
+| `lift` | 8 | pad above the flat top of the bar, so 5.4 above the strips; keep at least 2 above `strip_h` |
+| `ski_t` | 31 | tallest ski (or pair) the hook must take |
 
 Recompute, check that `slope_room` stays above 0, and export. Print one
 `Divider` and try it on the bar with the cord before printing the rest.
@@ -61,11 +60,11 @@ builds it.
 | Object | What it is |
 |---|---|
 | `Params` | spreadsheet with every dimension; change a value in column B and recompute. Do not type over the "Derived" block |
-| `Divider` | PartDesign body, the printed part: Block, Rib + GripRibs, CordChannel + CordMouth + CordOtherSide, PadEnds, TopHook, CornerCut + HookCorners |
-| `Reference` | the bar, both cords and four linked copies of `Divider` (`DividerL2` to `DividerR2`), showing the set for 4 skis, and the skis as boxes of the tallest size; not printed. `bar_l` and `ski_w` only shape this |
+| `Divider` | PartDesign body, the printed part: Block, Rib + GripRibs, CordChannel + CordMouth + CordOtherSide, PadEnds, TopHook, CornerCut + HookCorners, StripGroove + StripGrooves |
+| `Reference` | the bar with its strips, both cords and four linked copies of `Divider` (`DividerL2` to `DividerR2`), showing the set for 4 skis, and the skis as boxes of the tallest size; not printed. `bar_l` and `ski_w` only shape this |
 
 Every sketch is fully constrained and bound to `Params`. Frame: X along the
-bar, Y across it, Z up; the origin is on top of the bar at its middle.
+bar, Y across it, Z up; the origin is on the flat top of the bar at its middle.
 
 After inserting or deleting rows in `Params`, check that the model still
 follows: FreeCAD 26.3 can drop the link of a formula until it is entered again.
